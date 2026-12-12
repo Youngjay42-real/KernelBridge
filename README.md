@@ -119,7 +119,7 @@ The flagship **Special Key Repair Engine** diagnoses the full input path — evd
   <img src="docs/screenshots/about.png" alt="KernelBridge About page describing the project principles" width="920" />
 </p>
 
-Screenshots are captured from the reference **HP EliteBook x360 1030 G3** test machine. Bluetooth identifiers are redacted.
+Screenshots show the KernelBridge UI with diagnostic data from the reference **HP EliteBook x360 1030 G3** test machine. Bluetooth identifiers are redacted.
 
 ---
 
