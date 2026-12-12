@@ -15,7 +15,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["YoungTechsperts"]
 license = "GPL-3.0-or-later"
-repository = "https://github.com/YoungTechsperts/KernelBridge"
+repository = "https://github.com/Youngjay42-real/KernelBridge"
 
 [workspace.dependencies]
 anyhow = "1.0"
