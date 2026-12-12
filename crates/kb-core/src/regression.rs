@@ -1,5 +1,6 @@
-use crate::db::{KernelSnapshot, KnowledgeStore};
+use crate::db::{KernelSnapshot, KnowledgeStore, WifiHealthSnapshot};
 use crate::system::{read_sysfs_trimmed, MachineProfile};
+use crate::wifi::compare_wifi_health;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -155,7 +156,60 @@ pub fn detect_kernel_regressions(
         });
     }
 
+    // Wi-Fi link health across kernel versions. Only findings backed by two
+    // probes on the same driver are surfaced; RF conditions vary, so the
+    // wording asks for an A/B boot test rather than claiming proof.
+    if let Ok(Some(current_wifi)) =
+        store.latest_wifi_snapshot_for_kernel(&profile.kernel_release)
+    {
+        if let Ok(Some(baseline_wifi)) = store.latest_wifi_snapshot_other_kernel(
+            &profile.kernel_release,
+            Some(current_wifi.driver.as_str()),
+        ) {
+            if let Some(finding) = wifi_regression_finding(&current_wifi, &baseline_wifi) {
+                findings.push(finding);
+            }
+        }
+    }
+
     findings
+}
+
+fn wifi_regression_finding(
+    current: &WifiHealthSnapshot,
+    baseline: &WifiHealthSnapshot,
+) -> Option<KernelRegressionFinding> {
+    let comparison = compare_wifi_health(current, Some(baseline));
+    if comparison.verdict != "degraded" {
+        return None;
+    }
+
+    Some(KernelRegressionFinding {
+        affected_area: "Wi-Fi Link Quality".to_string(),
+        current_kernel: current.kernel_release.clone(),
+        previous_working_kernel: Some(baseline.kernel_release.clone()),
+        evidence: comparison.summary,
+        fix_paths: vec![
+            RegressionFixPath {
+                title: "Apply a verified Wi-Fi driver workaround".to_string(),
+                description: format!(
+                    "For `{}`, KernelBridge can disable aggressive power saving (and, only as a last resort, 802.11n) with a backed-up /etc/modprobe.d rule and verify the link after reload. Signal-strength shortfalls remain an RF/antenna limitation.",
+                    current.driver
+                ),
+                kind: "modprobe_workaround".to_string(),
+                requires_explicit_authorization: false,
+            },
+            RegressionFixPath {
+                title: format!(
+                    "Boot previously installed kernel {} for an A/B test",
+                    baseline.kernel_release
+                ),
+                description: "Kernel and bootloader changes are never applied automatically; keep the older kernel installed and select it at reboot to confirm the regression before filing a driver bug.".to_string(),
+                kind: "boot_previous_kernel".to_string(),
+                requires_explicit_authorization: true,
+            },
+        ],
+    })
 }
 
 fn read_loaded_relevant_modules() -> Vec<String> {
@@ -198,4 +252,75 @@ fn read_input_device_names() -> Vec<String> {
         }
     }
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wifi_snapshot(
+        kernel: &str,
+        driver: &str,
+        signal: i32,
+        retry: f64,
+        ping: f64,
+        loss: f64,
+        errors: u32,
+    ) -> WifiHealthSnapshot {
+        WifiHealthSnapshot {
+            id: format!("{kernel}-{driver}"),
+            timestamp: "2026-12-12T10:00:00+00:00".to_string(),
+            kernel_release: kernel.to_string(),
+            interface: "wlan0".to_string(),
+            driver: driver.to_string(),
+            firmware_version: Some("test".to_string()),
+            connected: true,
+            band: Some("2.4 GHz".to_string()),
+            frequency_mhz: Some(2412),
+            signal_dbm: Some(signal),
+            noise_dbm: Some(-95),
+            link_quality_pct: Some(80),
+            tx_bitrate_mbps: Some(72.2),
+            rx_bitrate_mbps: Some(65.0),
+            expected_throughput_mbps: Some(35.0),
+            tx_packets_delta: Some(1000),
+            tx_retries_delta: Some(10),
+            tx_failed_delta: Some(0),
+            beacon_loss_delta: Some(0),
+            retry_ratio_pct: Some(retry),
+            ping_avg_ms: Some(ping),
+            ping_loss_pct: Some(loss),
+            probe_seconds: 2.0,
+            driver_error_count: errors,
+            error_signatures_json: "[]".to_string(),
+            health_score: 80,
+            verdict: "healthy".to_string(),
+            summary: String::new(),
+        }
+    }
+
+    #[test]
+    fn degraded_wifi_becomes_a_regression_finding() {
+        let baseline = wifi_snapshot("7.0.0-43", "iwlwifi", -48, 2.0, 3.0, 0.0, 0);
+        let current = wifi_snapshot("7.0.0-44", "iwlwifi", -60, 19.0, 55.0, 9.0, 4);
+        let finding = wifi_regression_finding(&current, &baseline).expect("finding");
+        assert_eq!(finding.affected_area, "Wi-Fi Link Quality");
+        assert_eq!(finding.previous_working_kernel.as_deref(), Some("7.0.0-43"));
+        assert!(finding.evidence.contains("7.0.0-43"));
+        assert_eq!(finding.fix_paths.len(), 2);
+    }
+
+    #[test]
+    fn stable_wifi_is_not_a_regression() {
+        let baseline = wifi_snapshot("7.0.0-43", "iwlwifi", -48, 2.0, 3.0, 0.0, 0);
+        let current = wifi_snapshot("7.0.0-44", "iwlwifi", -50, 3.0, 5.0, 0.0, 0);
+        assert!(wifi_regression_finding(&current, &baseline).is_none());
+    }
+
+    #[test]
+    fn driver_switch_is_not_a_wifi_regression() {
+        let baseline = wifi_snapshot("7.0.0-43", "iwlwifi", -48, 2.0, 3.0, 0.0, 0);
+        let current = wifi_snapshot("7.0.0-44", "rtl8xxxu", -70, 25.0, 80.0, 12.0, 9);
+        assert!(wifi_regression_finding(&current, &baseline).is_none());
+    }
 }

@@ -17,6 +17,7 @@ import type {
   RepairTransactionResult,
   SpeakerTestResult,
   SpecialKeyFamily,
+  WifiProbeReport,
 } from "./types";
 
 export const api = {
@@ -34,6 +35,8 @@ export const api = {
       discoveredDevice: params.discoveredDevice ?? null,
     }),
   runAutomatedScan: () => invoke<AutomatedScanReport>("run_automated_scan"),
+  wifiHealthReport: (deep: boolean) =>
+    invoke<WifiProbeReport>("wifi_health_report", { deep }),
   applyRepairStrategy: (category: HardwareCategory, strategy: RepairStrategy) =>
     invoke<RepairTransactionResult>("apply_repair_strategy", { category, strategy }),
   rollbackRepairTransaction: (transactionId: string) =>

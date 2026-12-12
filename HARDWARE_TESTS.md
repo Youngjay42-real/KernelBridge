@@ -43,3 +43,10 @@
 - **Pending interactive physical tests (require user presence/Polkit approval):**
   - Interactive physical button press capture & repair application for Side Volume, F2 Privacy, F12 Calendar, Answer/Hang-up, External Monitor.
   - Live microphone speaking verification (`sample_mic_live`) and speaker/headset playback confirmation (`play_speaker_tone`).
+- **2026-12-12 — Wi-Fi link health and cross-kernel probe:**
+  - Added `crates/kb-hardware/src/wifi_health.rs` with fixture-backed parsers for `iw dev`, `iw dev <if> link`, `iw dev <if> station dump`, `ethtool -i`, `ip route`, and `ping`, plus an ignored live probe test.
+  - `cargo test -p kb-hardware` passed 9 unit tests (1 live test ignored by default); `cargo test --workspace` passed all suites.
+  - Deep probe on the reference host (`7.0.0-44-generic`, connected USB adapter `wlx08beac345be2`, driver `rtl8xxxu`) measured 2.4 GHz, signal `-32 dBm`, negotiated TX/RX `72.2 / 65.0 Mbit/s`, retry ratio `0.0%` over a 2-second counter window, `4/4` gateway pings to `10.50.95.223`, average `3.9 ms`, `0%` loss, health score `100/100`, verdict `healthy`.
+  - The built-in Intel 8265 (`wlp108s0`, `iwlwifi`) was present but **not associated**, so it was correctly listed as an interface candidate and not scored as degraded. The probe picks the connected interface that owns the default route.
+  - Baseline comparison on a fresh database returned `insufficient_history` with an honest instruction to probe on each kernel; comparison tests cover `degraded`, `stable`, `not_comparable` (driver switch), and missing-history cases.
+  - `journalctl -k -b -o cat --since "-6 hours"` was readable on the host and returned zero matching `rtl8xxxu` error lines; `dmesg` remains restricted by `kernel.dmesg_restrict=1`, which is why the feature uses the journal.

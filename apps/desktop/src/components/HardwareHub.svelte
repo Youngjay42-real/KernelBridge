@@ -4,6 +4,8 @@
   import type {
     DiagnosisReport,
     PrivacyScreenStatus,
+    RepairStrategy,
+    WifiProbeReport,
   } from "../lib/types";
   import Icon from "./Icon.svelte";
 
@@ -13,9 +15,13 @@
   let wifiDiag = $state<DiagnosisReport | null>(null);
   let btDiag = $state<DiagnosisReport | null>(null);
   let kbdLeds = $state<[string, number, number][]>([]);
+  let wifiProbe = $state<WifiProbeReport | null>(null);
+  let probeBusy = $state(false);
 
   let fpLog = $state("");
   let actionMsg = $state("");
+  let probeMsg = $state("");
+  let wifiApplyMsg = $state("");
 
   onMount(async () => {
     await refreshAll();
@@ -72,6 +78,49 @@
     } catch (e) {
       actionMsg = String(e);
     }
+  }
+
+  async function runWifiProbe() {
+    probeBusy = true;
+    probeMsg = "";
+    try {
+      wifiProbe = await api.wifiHealthReport(true);
+      wifiDiag = await api.diagnoseCategory({ category: "wifi" });
+    } catch (e) {
+      probeMsg = String(e);
+    } finally {
+      probeBusy = false;
+    }
+  }
+
+  async function applyWifiStrategy(strat: RepairStrategy) {
+    if (
+      strat.risk !== "low" &&
+      !window.confirm(
+        `${strat.title}\n\n${strat.explanation}\n\nApply this backed-up, reversible change?`
+      )
+    ) {
+      return;
+    }
+    wifiApplyMsg = "Applying Wi-Fi repair through the privileged helper...";
+    try {
+      const res = await api.applyRepairStrategy("wifi", strat);
+      wifiApplyMsg = res.message;
+      wifiDiag = await api.diagnoseCategory({ category: "wifi" });
+    } catch (e) {
+      wifiApplyMsg = String(e);
+    }
+  }
+
+  function verdictBadge(verdict: string) {
+    if (verdict === "healthy") return "badge-ok";
+    if (verdict === "degraded") return "badge-danger";
+    return "badge-warn";
+  }
+
+  function signed(value: number | null, unit: string) {
+    if (value === null) return "—";
+    return `${value > 0 ? "+" : ""}${value.toFixed(1)} ${unit}`;
   }
 </script>
 
@@ -229,6 +278,181 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Wi-Fi Link Health & Kernel Comparison -->
+  <div class="card col" style="gap: 12px;">
+    <div class="row-between">
+      <div class="row" style="gap: 8px;">
+        <Icon name="wifi" size={18} />
+        <strong>Wi-Fi Link Health & Kernel Comparison</strong>
+      </div>
+      <div class="row" style="gap: 8px;">
+        {#if wifiProbe}
+          <span class="badge {verdictBadge(wifiProbe.snapshot.verdict)}">
+            {wifiProbe.snapshot.verdict}
+          </span>
+        {/if}
+        <button class="btn btn-primary btn-sm" onclick={runWifiProbe} disabled={probeBusy}>
+          {probeBusy ? "Probing link…" : "Run Link Probe"}
+        </button>
+      </div>
+    </div>
+
+    <p class="subtext">
+      Measures the live link (signal, negotiated rates, retry and beacon counters, driver-log
+      errors) and compares it with the last probe taken on a different kernel. The deep probe adds
+      a 2-second counter window and four ICMP pings to your local gateway — never an internet speed
+      test. Signal strength alone is never treated as proof of a kernel regression.
+    </p>
+
+    {#if probeMsg}
+      <div class="banner banner-warning">
+        <div class="row">
+          <Icon name="alert" size={16} />
+          <span>{probeMsg}</span>
+        </div>
+      </div>
+    {/if}
+
+    {#if wifiProbe}
+      <div class="card-inset subtext" style="font-size: 12.5px;">
+        {wifiProbe.snapshot.summary}
+      </div>
+
+      <div class="grid-2" style="gap: 8px;">
+        <div class="card-inset col" style="gap: 2px;">
+          <span class="subtext">Signal / band</span>
+          <strong>
+            {wifiProbe.snapshot.signal_dbm ?? "—"} dBm
+            {wifiProbe.snapshot.band ? `· ${wifiProbe.snapshot.band}` : ""}
+          </strong>
+        </div>
+        <div class="card-inset col" style="gap: 2px;">
+          <span class="subtext">Negotiated TX / RX</span>
+          <strong>
+            {wifiProbe.snapshot.tx_bitrate_mbps ?? "—"} / {wifiProbe.snapshot.rx_bitrate_mbps ?? "—"} Mbit/s
+          </strong>
+        </div>
+        <div class="card-inset col" style="gap: 2px;">
+          <span class="subtext">TX retry ratio (probe window)</span>
+          <strong>
+            {wifiProbe.snapshot.retry_ratio_pct !== null
+              ? `${wifiProbe.snapshot.retry_ratio_pct.toFixed(1)} %`
+              : "no traffic in window"}
+          </strong>
+        </div>
+        <div class="card-inset col" style="gap: 2px;">
+          <span class="subtext">Gateway ping</span>
+          <strong>
+            {wifiProbe.details.ping?.avg_ms !== null && wifiProbe.details.ping?.avg_ms !== undefined
+              ? `${wifiProbe.details.ping.avg_ms.toFixed(1)} ms avg · ${wifiProbe.details.ping.loss_pct.toFixed(0)} % loss`
+              : "not measured"}
+          </strong>
+        </div>
+      </div>
+
+      <div class="mono subtext" style="font-size: 11.5px;">
+        interface {wifiProbe.details.interface} · driver {wifiProbe.details.driver}
+        {wifiProbe.details.firmware_version ? ` · firmware ${wifiProbe.details.firmware_version}` : ""}
+        · kernel {wifiProbe.snapshot.kernel_release}
+        {wifiProbe.details.gateway ? ` · gateway ${wifiProbe.details.gateway}` : ""}
+        · score {wifiProbe.snapshot.health_score}/100
+      </div>
+
+      {#if wifiProbe.details.error_signatures.length > 0}
+        <div class="card-inset col" style="gap: 4px;">
+          <strong>Kernel-log driver errors (last 6 hours)</strong>
+          <span class="subtext">
+            {wifiProbe.snapshot.driver_error_count} matching line(s):
+            {wifiProbe.details.error_signatures.join(", ")}
+          </span>
+        </div>
+      {:else if !wifiProbe.details.kernel_log_available}
+        <div class="card-inset subtext">
+          Kernel log is not readable by your user (journalctl permission or kernel.dmesg_restrict).
+          Driver-error evidence is therefore absent, not proven clean.
+        </div>
+      {/if}
+
+      <div class="card-inset col" style="gap: 6px;">
+        <div class="row-between">
+          <strong>Cross-kernel comparison</strong>
+          <span class="badge {verdictBadge(wifiProbe.comparison.verdict)}">
+            {wifiProbe.comparison.verdict.replaceAll("_", " ")}
+          </span>
+        </div>
+        <span class="subtext">{wifiProbe.comparison.summary}</span>
+        {#if wifiProbe.comparison.has_baseline}
+          <div class="row" style="gap: 6px; flex-wrap: wrap;">
+            <span class="badge">signal {signed(wifiProbe.comparison.signal_delta_db, "dB")}</span>
+            <span class="badge">retry {signed(wifiProbe.comparison.retry_ratio_delta_pct, "pts")}</span>
+            <span class="badge">latency {signed(wifiProbe.comparison.ping_avg_delta_ms, "ms")}</span>
+            <span class="badge">loss {signed(wifiProbe.comparison.ping_loss_delta_pct, "pts")}</span>
+            <span class="badge">beacon {signed(wifiProbe.comparison.beacon_loss_rate_delta_per_min, "/min")}</span>
+            <span class="badge">
+              driver errors {wifiProbe.comparison.driver_error_delta !== null
+                ? `${wifiProbe.comparison.driver_error_delta > 0 ? "+" : ""}${wifiProbe.comparison.driver_error_delta}`
+                : "—"}
+            </span>
+          </div>
+        {/if}
+      </div>
+
+      {#if wifiProbe.details.candidates.length > 1}
+        <div class="col" style="gap: 4px;">
+          <strong>Detected Wi-Fi interfaces</strong>
+          {#each wifiProbe.details.candidates as candidate}
+            <div class="card-inset row-between">
+              <span class="mono">{candidate.name} · {candidate.driver}</span>
+              <span class="subtext">
+                {candidate.connected ? "connected" : "not associated"}
+                {candidate.signal_dbm !== null ? ` · ${candidate.signal_dbm} dBm` : ""}
+                {candidate.band ? ` · ${candidate.band}` : ""}
+              </span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {:else}
+      <div class="card-inset subtext">
+        No probe recorded in this session. Run a probe while connected, then repeat it after
+        booting the previous kernel to build an A/B comparison.
+      </div>
+    {/if}
+
+    {#if wifiDiag?.hardware_gap_explanation}
+      <div class="banner banner-warning">
+        <div class="row">
+          <Icon name="alert" size={16} />
+          <span>{wifiDiag.hardware_gap_explanation}</span>
+        </div>
+      </div>
+    {/if}
+
+    {#if wifiDiag && wifiDiag.strategies.length > 0}
+      <div class="col" style="gap: 8px;">
+        <strong>Available Wi-Fi repairs</strong>
+        {#each wifiDiag.strategies as strat}
+          <div class="card-inset row-between">
+            <div class="col" style="gap: 2px;">
+              <span><strong>{strat.title}</strong></span>
+              <span class="subtext">{strat.explanation}</span>
+              <span class="subtext" style="font-size: 11.5px;">Verify: {strat.verification_hint}</span>
+            </div>
+            <button class="btn btn-sm" onclick={() => applyWifiStrategy(strat)}>
+              Apply
+            </button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    {#if wifiApplyMsg}
+      <div class="card-inset mono subtext" style="font-size: 11.5px;">
+        {wifiApplyMsg}
+      </div>
+    {/if}
   </div>
 
   <!-- Keyboard Backlight LEDs -->

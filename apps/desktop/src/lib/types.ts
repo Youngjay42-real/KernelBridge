@@ -243,3 +243,90 @@ export interface RepairTransactionRecord {
   backup_dir: string;
   verification_json?: string | null;
 }
+
+export interface WifiPingSummary {
+  transmitted: number;
+  received: number;
+  loss_pct: number;
+  avg_ms: number | null;
+  min_ms: number | null;
+  max_ms: number | null;
+}
+
+export interface WifiInterfaceSummary {
+  name: string;
+  driver: string;
+  connected: boolean;
+  signal_dbm: number | null;
+  band: string | null;
+}
+
+export interface WifiLinkDetails {
+  interface: string;
+  driver: string;
+  firmware_version: string | null;
+  ssid: string | null;
+  signal_dbm: number | null;
+  signal_avg_dbm: number | null;
+  connected_seconds: number | null;
+  gateway: string | null;
+  ping: WifiPingSummary | null;
+  error_signatures: string[];
+  kernel_log_available: boolean;
+  candidates: WifiInterfaceSummary[];
+}
+
+export interface WifiHealthSnapshot {
+  id: string;
+  timestamp: string;
+  kernel_release: string;
+  interface: string;
+  driver: string;
+  firmware_version: string | null;
+  connected: boolean;
+  band: string | null;
+  frequency_mhz: number | null;
+  signal_dbm: number | null;
+  noise_dbm: number | null;
+  link_quality_pct: number | null;
+  tx_bitrate_mbps: number | null;
+  rx_bitrate_mbps: number | null;
+  expected_throughput_mbps: number | null;
+  tx_packets_delta: number | null;
+  tx_retries_delta: number | null;
+  tx_failed_delta: number | null;
+  beacon_loss_delta: number | null;
+  retry_ratio_pct: number | null;
+  ping_avg_ms: number | null;
+  ping_loss_pct: number | null;
+  probe_seconds: number;
+  driver_error_count: number;
+  error_signatures_json: string;
+  health_score: number;
+  verdict: string;
+  summary: string;
+}
+
+export interface WifiHealthComparison {
+  has_baseline: boolean;
+  verdict: string;
+  current_kernel: string;
+  current_timestamp: string | null;
+  baseline_kernel: string | null;
+  baseline_timestamp: string | null;
+  baseline_driver: string | null;
+  current_driver: string;
+  signal_delta_db: number | null;
+  retry_ratio_delta_pct: number | null;
+  ping_avg_delta_ms: number | null;
+  ping_loss_delta_pct: number | null;
+  beacon_loss_rate_delta_per_min: number | null;
+  driver_error_delta: number | null;
+  summary: string;
+}
+
+export interface WifiProbeReport {
+  snapshot: WifiHealthSnapshot;
+  comparison: WifiHealthComparison;
+  details: WifiLinkDetails;
+}

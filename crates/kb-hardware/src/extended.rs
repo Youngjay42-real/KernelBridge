@@ -87,6 +87,9 @@ fn diagnose_wifi() -> DiagnosisReport {
         .map(|s| s.success())
         .unwrap_or(false);
 
+    let link = crate::wifi_health::collect_wifi_link(false);
+    let mut hardware_gap = None;
+
     let mut steps = vec![
         DiagnosticStep {
             layer: "Wi-Fi RFKill & Radio State".to_string(),
@@ -112,6 +115,73 @@ fn diagnose_wifi() -> DiagnosisReport {
             evidence: "systemctl is-active NetworkManager.service".to_string(),
         },
     ];
+
+    let mut link_degraded = false;
+    let mut link_disconnected = false;
+    let mut signal_weak = false;
+
+    if let Some(sample) = &link {
+        let snap = &sample.snapshot;
+        link_degraded = snap.verdict == "degraded";
+        link_disconnected = !snap.connected;
+        signal_weak = snap.signal_dbm.map(|s| s <= -72).unwrap_or(false);
+
+        steps.push(DiagnosticStep {
+            layer: "Wi-Fi Link Quality".to_string(),
+            status: if snap.verdict == "healthy" { "ok" } else { "warning" }.to_string(),
+            summary: snap.summary.clone(),
+            evidence: format!(
+                "interface={} driver={} kernel={} band={} signal={:?} dBm signal_avg={:?} dBm negotiated_tx={:?} Mbit/s retry_ratio={:?}% score={}/100 verdict={}",
+                snap.interface,
+                snap.driver,
+                snap.kernel_release,
+                snap.band.as_deref().unwrap_or("unknown"),
+                snap.signal_dbm,
+                sample.details.signal_avg_dbm,
+                snap.tx_bitrate_mbps,
+                snap.retry_ratio_pct,
+                snap.health_score,
+                snap.verdict,
+            ),
+        });
+
+        if let Some(seconds) = sample.details.connected_seconds {
+            steps.push(DiagnosticStep {
+                layer: "Wi-Fi Association".to_string(),
+                status: "ok".to_string(),
+                summary: format!(
+                    "Associated with `{}` on {} for {} min",
+                    sample.details.ssid.as_deref().unwrap_or("the current network"),
+                    snap.band.as_deref().unwrap_or("an unknown band"),
+                    seconds / 60
+                ),
+                evidence: format!(
+                    "iw dev {} link; connected time {} s",
+                    snap.interface, seconds
+                ),
+            });
+        }
+
+        if !sample.details.error_signatures.is_empty() {
+            steps.push(DiagnosticStep {
+                layer: "Wi-Fi Kernel Log".to_string(),
+                status: "warning".to_string(),
+                summary: format!(
+                    "{} matching `{}` error line(s) in the kernel log from the last 6 hours",
+                    snap.driver_error_count, snap.driver
+                ),
+                evidence: sample.details.error_signatures.join(", "),
+            });
+        }
+
+        if signal_weak {
+            hardware_gap = Some(format!(
+                "Measured signal is {} dBm on {}. That is an RF/antenna limitation: KernelBridge can fix driver and power-management faults, but it cannot add signal strength. Move closer to the access point, reduce obstructions, or check the antenna before treating this as a software fault.",
+                snap.signal_dbm.unwrap_or_default(),
+                snap.band.as_deref().unwrap_or("the current band")
+            ));
+        }
+    }
 
     let mut strategies = Vec::new();
     if soft_blocked {
@@ -144,21 +214,27 @@ fn diagnose_wifi() -> DiagnosisReport {
             verification_hint: "Verifies NetworkManager is active.".to_string(),
         });
     }
-    // Intel iwlwifi power_save=0 option for frequent disconnects
+
+    // Intel iwlwifi tuning. Only offered when the driver is actually loaded;
+    // power saving is a common cause of dropouts, while coexistence and 802.11n
+    // options are gated on evidence from the live link so they are not applied
+    // speculatively.
     if Path::new("/sys/module/iwlwifi").exists() {
         steps.push(DiagnosticStep {
             layer: "Intel Wi-Fi Driver (`iwlwifi`)".to_string(),
             status: "ok".to_string(),
             summary: "iwlwifi kernel module is loaded".to_string(),
             evidence: format!(
-                "power_save={:?}",
-                read_sysfs_trimmed("/sys/module/iwlwifi/parameters/power_save")
+                "power_save={:?} bt_coex_active={:?} 11n_disable={:?}",
+                read_sysfs_trimmed("/sys/module/iwlwifi/parameters/power_save"),
+                read_sysfs_trimmed("/sys/module/iwlwifi/parameters/bt_coex_active"),
+                read_sysfs_trimmed("/sys/module/iwlwifi/parameters/11n_disable")
             ),
         });
         strategies.push(RepairStrategy {
             id: "iwlwifi_disable_powersave".to_string(),
             title: "Disable aggressive `iwlwifi` / `iwlmvm` power saving for drop-free Wi-Fi".to_string(),
-            explanation: "Writes /etc/modprobe.d/90-kernelbridge-wifi.conf (`options iwlmvm power_scheme=1`) to prevent firmware microcode stalls.".to_string(),
+            explanation: "Writes /etc/modprobe.d/90-kernelbridge-wifi.conf (`options iwlmvm power_scheme=1`) to prevent firmware microcode stalls. A backup is kept and the change is reversible.".to_string(),
             risk: RepairRiskLevel::Low,
             requires_privilege: true,
             requires_reboot_for_full_effect: true,
@@ -168,24 +244,94 @@ fn diagnose_wifi() -> DiagnosisReport {
                 content: "# KernelBridge Wi-Fi stability\noptions iwlmvm power_scheme=1\n".to_string(),
                 reload_module: None,
             }],
-            verification_hint: "Confirms modprobe rule exists.".to_string(),
+            verification_hint: "Confirms the modprobe rule exists and the next probe shows fewer retries/drops.".to_string(),
         });
+
+        if let Some(snap) = link.as_ref().map(|s| &s.snapshot) {
+            let retry = snap.retry_ratio_pct.unwrap_or(0.0);
+            let on_24ghz = snap.band.as_deref() == Some("2.4 GHz");
+            if snap.driver == "iwlwifi"
+                && on_24ghz
+                && (retry >= 6.0 || snap.driver_error_count > 0)
+            {
+                strategies.push(RepairStrategy {
+                    id: "iwlwifi_disable_bt_coex".to_string(),
+                    title: "Disable Bluetooth coexistence on 2.4 GHz (`bt_coex_active=0`)".to_string(),
+                    explanation: "Only offered because the live link shows elevated retries or driver errors on 2.4 GHz. Writes a backed-up /etc/modprobe.d rule; USB/Bluetooth audio may share the band more aggressively after reboot.".to_string(),
+                    risk: RepairRiskLevel::Medium,
+                    requires_privilege: true,
+                    requires_reboot_for_full_effect: true,
+                    source: "built_in".to_string(),
+                    operations: vec![RepairOperation::WriteModprobeConf {
+                        filename: "90-kernelbridge-wifi-btcoex.conf".to_string(),
+                        content: "# KernelBridge Wi-Fi/Bluetooth coexistence workaround\noptions iwlwifi bt_coex_active=0\n".to_string(),
+                        reload_module: None,
+                    }],
+                    verification_hint: "Re-probe after reboot: retry ratio and kernel-log errors should fall.".to_string(),
+                });
+            }
+
+            if snap.driver == "iwlwifi" && on_24ghz && retry >= 20.0 {
+                strategies.push(RepairStrategy {
+                    id: "iwlwifi_disable_11n_last_resort".to_string(),
+                    title: "Last resort: disable 802.11n (`11n_disable=1`)".to_string(),
+                    explanation: "Caps the link at 802.11g rates to escape severe 802.11n retry storms. This reduces maximum throughput; use it only when the probe shows sustained retries above 20% and the previous fixes did not help.".to_string(),
+                    risk: RepairRiskLevel::SensitiveAuthOrKernel,
+                    requires_privilege: true,
+                    requires_reboot_for_full_effect: true,
+                    source: "built_in".to_string(),
+                    operations: vec![RepairOperation::WriteModprobeConf {
+                        filename: "90-kernelbridge-wifi-11n.conf".to_string(),
+                        content: "# KernelBridge Wi-Fi 802.11n last-resort workaround\noptions iwlwifi 11n_disable=1\n".to_string(),
+                        reload_module: None,
+                    }],
+                    verification_hint: "Confirm the link still associates and retries fall; revert if throughput loss is unacceptable.".to_string(),
+                });
+            }
+        }
     }
+
+    let problem_summary = if soft_blocked {
+        "Wi-Fi is software-blocked by rfkill.".to_string()
+    } else if !nm_active {
+        "NetworkManager is not running.".to_string()
+    } else if link_degraded {
+        format!(
+            "Wi-Fi link is degraded on {}.",
+            link.as_ref()
+                .map(|s| s.snapshot.interface.clone())
+                .unwrap_or_else(|| "the active interface".to_string())
+        )
+    } else if link_disconnected {
+        "Wi-Fi adapter is present but not associated with a network.".to_string()
+    } else if signal_weak {
+        "Wi-Fi is connected, but the signal is weak enough to limit throughput.".to_string()
+    } else {
+        "Wi-Fi interface is online; stability tuning available if experiencing drops.".to_string()
+    };
+
+    let root_cause = if let Some(sample) = &link {
+        format!(
+            "Evaluated rfkill, NetworkManager, and `{}` link quality (signal, negotiated rate, retries, station counters{})",
+            sample.snapshot.driver,
+            if sample.details.ping.is_some() { ", gateway ping" } else { "" }
+        )
+    } else {
+        "Evaluated rfkill, NetworkManager, and iwlwifi parameters".to_string()
+    };
 
     DiagnosisReport {
         category: HardwareCategory::Wifi,
-        healthy: !soft_blocked && !hard_blocked && nm_active,
-        problem_summary: if soft_blocked {
-            "Wi-Fi is software-blocked by rfkill.".to_string()
-        } else if !nm_active {
-            "NetworkManager is not running.".to_string()
-        } else {
-            "Wi-Fi interface is online; stability tuning available if experiencing drops.".to_string()
-        },
-        root_cause: "Evaluated rfkill, NetworkManager, and iwlwifi parameters".to_string(),
+        healthy: !soft_blocked
+            && !hard_blocked
+            && nm_active
+            && !link_degraded
+            && !signal_weak,
+        problem_summary,
+        root_cause,
         steps,
         strategies,
-        hardware_gap_explanation: None,
+        hardware_gap_explanation: hardware_gap,
     }
 }
 

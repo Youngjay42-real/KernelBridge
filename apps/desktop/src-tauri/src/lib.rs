@@ -14,8 +14,9 @@ use kb_core::{
     RepairStrategy, RepairTransactionRecord, RepairTransactionResult,
 };
 use kb_hardware::{
-    get_privacy_screen_state, list_kbd_backlight_leds, run_fprintd_enroll_step, run_fprintd_verify,
-    set_kbd_backlight_brightness, set_privacy_screen_state, PrivacyScreenStatus,
+    get_privacy_screen_state, list_kbd_backlight_leds, probe_wifi_health,
+    run_fprintd_enroll_step, run_fprintd_verify, set_kbd_backlight_brightness,
+    set_privacy_screen_state, PrivacyScreenStatus, WifiProbeReport,
 };
 use kb_input::diagnosis::collect_special_key_inventory;
 use kb_input::remapper::{execute_mapped_action, KeyMappingConflict, RemapConfigBundle};
@@ -110,6 +111,19 @@ fn run_automated_scan(state: State<'_, AppState>) -> AutomatedScanReport {
         issues,
         regressions,
     }
+}
+
+#[tauri::command]
+async fn wifi_health_report(
+    state: State<'_, AppState>,
+    deep: bool,
+) -> Result<WifiProbeReport, String> {
+    let store = state.store.clone();
+    tokio::task::spawn_blocking(move || {
+        probe_wifi_health(&store, deep).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Wi-Fi probe task error: {e}"))?
 }
 
 #[tauri::command]
@@ -423,6 +437,7 @@ pub fn run() {
             get_machine_profile,
             diagnose_category,
             run_automated_scan,
+            wifi_health_report,
             apply_repair_strategy,
             rollback_repair_transaction,
             list_repair_history,

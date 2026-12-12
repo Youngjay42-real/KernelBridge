@@ -97,6 +97,15 @@ The flagship **Special Key Repair Engine** diagnoses the full input path — evd
 - Wi-Fi, Bluetooth, keyboard backlight, suspend (`mem_sleep`), and IIO sensor repairs
 - Kernel-update regression checks against recorded hardware snapshots
 
+### 📶 Wi-Fi link health and kernel-regression checks
+- Live link probe: driver and firmware, band, signal, negotiated TX/RX rates, and station retry, failed, and beacon counters measured as **deltas over a 2-second window** — cumulative counters are never reported as rates
+- Four ICMP pings to the **local gateway** for loss and latency; this is not an internet speed test, and negotiated PHY rates are never presented as throughput
+- Kernel-log error signatures from `journalctl -k`, which still works when `kernel.dmesg_restrict=1` blocks `dmesg`
+- SQLite snapshots keyed by kernel release and driver, compared only like-for-like across kernels: `stable`, `improved`, `degraded`, `mixed`, or `insufficient history`
+- Signal strength alone is never treated as proof of a kernel regression; weak signal is reported as an RF/antenna gap
+- Evidence-gated `iwlwifi` repairs: power saving (`iwlmvm power_scheme=1`), Bluetooth coexistence (`bt_coex_active=0`) on 2.4 GHz, and `11n_disable=1` only as a documented last resort
+- Every modprobe change is backed up, Polkit-gated, and verified on disk before a reboot is requested
+
 ### 🌐 Community repair intelligence
 - Declarative, **Ed25519-signed** repair bundles
 - Hardware matching by manufacturer, model, codec, USB ID, or kernel interface
@@ -152,7 +161,7 @@ KernelBridge separates **detection**, **decision**, and **privileged action**:
 | `crates/kb-core/` | Machine profiling, SQLite knowledge store, declarative repair operations, kernel regression detection |
 | `crates/kb-input/` | Special key engine, evdev discovery, DE adapters, remapper, udev/systemd persistence |
 | `crates/kb-audio/` | ALSA / HDA / PipeWire inspection, live PCM capture tests, speaker chimes, mixer |
-| `crates/kb-hardware/` | Privacy screen, fingerprint, facial recognition, Wi-Fi, Bluetooth, backlight, suspend, IIO |
+| `crates/kb-hardware/` | Privacy screen, fingerprint, facial recognition, Wi-Fi link health/regression probing, Bluetooth, backlight, suspend, IIO |
 | `crates/kb-registry/` | Ed25519-signed community registry, hardware matching, sanitized submission builder |
 | `crates/kb-repair-service/` | `kernelbridge-repaird` privileged binary with strict path/module/sysfs allowlists |
 | `packaging/polkit/` | Polkit policy for the privileged helper |

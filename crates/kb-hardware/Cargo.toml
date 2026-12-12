@@ -16,3 +16,5 @@ tracing.workspace = true
 regex.workspace = true
 nix.workspace = true
 async-trait.workspace = true
+chrono.workspace = true
+uuid.workspace = true

@@ -53,6 +53,41 @@ pub struct KernelSnapshot {
     pub working_categories_json: String,
 }
 
+/// A recorded Wi-Fi link-quality probe. Cumulative station counters are stored
+/// as deltas measured across the probe window, not as absolute counters, so a
+/// snapshot can be compared fairly with one taken on another kernel.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WifiHealthSnapshot {
+    pub id: String,
+    pub timestamp: String,
+    pub kernel_release: String,
+    pub interface: String,
+    pub driver: String,
+    pub firmware_version: Option<String>,
+    pub connected: bool,
+    pub band: Option<String>,
+    pub frequency_mhz: Option<u32>,
+    pub signal_dbm: Option<i32>,
+    pub noise_dbm: Option<i32>,
+    pub link_quality_pct: Option<u32>,
+    pub tx_bitrate_mbps: Option<f64>,
+    pub rx_bitrate_mbps: Option<f64>,
+    pub expected_throughput_mbps: Option<f64>,
+    pub tx_packets_delta: Option<u64>,
+    pub tx_retries_delta: Option<u64>,
+    pub tx_failed_delta: Option<u64>,
+    pub beacon_loss_delta: Option<u64>,
+    pub retry_ratio_pct: Option<f64>,
+    pub ping_avg_ms: Option<f64>,
+    pub ping_loss_pct: Option<f64>,
+    pub probe_seconds: f64,
+    pub driver_error_count: u32,
+    pub error_signatures_json: String,
+    pub health_score: u32,
+    pub verdict: String,
+    pub summary: String,
+}
+
 pub struct KnowledgeStore {
     conn: Mutex<Connection>,
     pub db_path: PathBuf,
@@ -130,6 +165,37 @@ impl KnowledgeStore {
                 audio_codecs_json TEXT NOT NULL,
                 input_devices_json TEXT NOT NULL,
                 working_categories_json TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS wifi_health_snapshots (
+                id TEXT PRIMARY KEY,
+                timestamp TEXT NOT NULL,
+                kernel_release TEXT NOT NULL,
+                interface TEXT NOT NULL,
+                driver TEXT NOT NULL,
+                firmware_version TEXT,
+                connected INTEGER NOT NULL,
+                band TEXT,
+                frequency_mhz INTEGER,
+                signal_dbm INTEGER,
+                noise_dbm INTEGER,
+                link_quality_pct INTEGER,
+                tx_bitrate_mbps REAL,
+                rx_bitrate_mbps REAL,
+                expected_throughput_mbps REAL,
+                tx_packets_delta INTEGER,
+                tx_retries_delta INTEGER,
+                tx_failed_delta INTEGER,
+                beacon_loss_delta INTEGER,
+                retry_ratio_pct REAL,
+                ping_avg_ms REAL,
+                ping_loss_pct REAL,
+                probe_seconds REAL NOT NULL,
+                driver_error_count INTEGER NOT NULL,
+                error_signatures_json TEXT NOT NULL,
+                health_score INTEGER NOT NULL,
+                verdict TEXT NOT NULL,
+                summary TEXT NOT NULL
             );
             "#,
         )?;
@@ -363,6 +429,154 @@ impl KnowledgeStore {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
+
+    const WIFI_COLUMNS: &'static str = "id, timestamp, kernel_release, interface, driver, \
+        firmware_version, connected, band, frequency_mhz, signal_dbm, noise_dbm, \
+        link_quality_pct, tx_bitrate_mbps, rx_bitrate_mbps, expected_throughput_mbps, \
+        tx_packets_delta, tx_retries_delta, tx_failed_delta, beacon_loss_delta, \
+        retry_ratio_pct, ping_avg_ms, ping_loss_pct, probe_seconds, driver_error_count, \
+        error_signatures_json, health_score, verdict, summary";
+
+    pub fn save_wifi_health_snapshot(&self, snap: &WifiHealthSnapshot) -> anyhow::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            r#"INSERT OR REPLACE INTO wifi_health_snapshots
+               (id, timestamp, kernel_release, interface, driver, firmware_version, connected, band,
+                frequency_mhz, signal_dbm, noise_dbm, link_quality_pct, tx_bitrate_mbps,
+                rx_bitrate_mbps, expected_throughput_mbps, tx_packets_delta, tx_retries_delta,
+                tx_failed_delta, beacon_loss_delta, retry_ratio_pct, ping_avg_ms, ping_loss_pct,
+                probe_seconds, driver_error_count, error_signatures_json, health_score, verdict,
+                summary)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                       ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)"#,
+            params![
+                snap.id,
+                snap.timestamp,
+                snap.kernel_release,
+                snap.interface,
+                snap.driver,
+                snap.firmware_version,
+                snap.connected as i64,
+                snap.band,
+                snap.frequency_mhz.map(|v| v as i64),
+                snap.signal_dbm.map(|v| v as i64),
+                snap.noise_dbm.map(|v| v as i64),
+                snap.link_quality_pct.map(|v| v as i64),
+                snap.tx_bitrate_mbps,
+                snap.rx_bitrate_mbps,
+                snap.expected_throughput_mbps,
+                snap.tx_packets_delta.map(|v| v as i64),
+                snap.tx_retries_delta.map(|v| v as i64),
+                snap.tx_failed_delta.map(|v| v as i64),
+                snap.beacon_loss_delta.map(|v| v as i64),
+                snap.retry_ratio_pct,
+                snap.ping_avg_ms,
+                snap.ping_loss_pct,
+                snap.probe_seconds,
+                snap.driver_error_count as i64,
+                snap.error_signatures_json,
+                snap.health_score as i64,
+                snap.verdict,
+                snap.summary,
+            ],
+        )?;
+        // Keep the local history bounded; Wi-Fi probes are cheap to repeat.
+        let _ = conn.execute(
+            "DELETE FROM wifi_health_snapshots WHERE id NOT IN (
+                SELECT id FROM wifi_health_snapshots ORDER BY timestamp DESC LIMIT 200
+             )",
+            [],
+        );
+        Ok(())
+    }
+
+    pub fn list_wifi_health_snapshots(
+        &self,
+        limit: usize,
+    ) -> anyhow::Result<Vec<WifiHealthSnapshot>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = format!(
+            "SELECT {} FROM wifi_health_snapshots ORDER BY timestamp DESC LIMIT ?1",
+            Self::WIFI_COLUMNS
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt
+            .query_map(params![limit as i64], map_wifi_snapshot_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn latest_wifi_snapshot_for_kernel(
+        &self,
+        kernel: &str,
+    ) -> anyhow::Result<Option<WifiHealthSnapshot>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = format!(
+            "SELECT {} FROM wifi_health_snapshots WHERE kernel_release = ?1
+             ORDER BY timestamp DESC LIMIT 1",
+            Self::WIFI_COLUMNS
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut rows = stmt.query_map(params![kernel], map_wifi_snapshot_row)?;
+        match rows.next() {
+            Some(row) => Ok(Some(row?)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn latest_wifi_snapshot_other_kernel(
+        &self,
+        kernel: &str,
+        driver: Option<&str>,
+    ) -> anyhow::Result<Option<WifiHealthSnapshot>> {
+        let conn = self.conn.lock().unwrap();
+        let sql = format!(
+            "SELECT {} FROM wifi_health_snapshots
+             WHERE kernel_release != ?1 AND connected = 1
+               AND (?2 IS NULL OR driver = ?2)
+             ORDER BY timestamp DESC LIMIT 1",
+            Self::WIFI_COLUMNS
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut rows = stmt.query_map(params![kernel, driver], map_wifi_snapshot_row)?;
+        match rows.next() {
+            Some(row) => Ok(Some(row?)),
+            None => Ok(None),
+        }
+    }
+}
+
+fn map_wifi_snapshot_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<WifiHealthSnapshot> {
+    Ok(WifiHealthSnapshot {
+        id: r.get(0)?,
+        timestamp: r.get(1)?,
+        kernel_release: r.get(2)?,
+        interface: r.get(3)?,
+        driver: r.get(4)?,
+        firmware_version: r.get(5)?,
+        connected: r.get::<_, i64>(6)? != 0,
+        band: r.get(7)?,
+        frequency_mhz: r.get::<_, Option<i64>>(8)?.map(|v| v.max(0) as u32),
+        signal_dbm: r.get::<_, Option<i64>>(9)?.map(|v| v as i32),
+        noise_dbm: r.get::<_, Option<i64>>(10)?.map(|v| v as i32),
+        link_quality_pct: r.get::<_, Option<i64>>(11)?.map(|v| v.clamp(0, 100) as u32),
+        tx_bitrate_mbps: r.get(12)?,
+        rx_bitrate_mbps: r.get(13)?,
+        expected_throughput_mbps: r.get(14)?,
+        tx_packets_delta: r.get::<_, Option<i64>>(15)?.map(|v| v.max(0) as u64),
+        tx_retries_delta: r.get::<_, Option<i64>>(16)?.map(|v| v.max(0) as u64),
+        tx_failed_delta: r.get::<_, Option<i64>>(17)?.map(|v| v.max(0) as u64),
+        beacon_loss_delta: r.get::<_, Option<i64>>(18)?.map(|v| v.max(0) as u64),
+        retry_ratio_pct: r.get(19)?,
+        ping_avg_ms: r.get(20)?,
+        ping_loss_pct: r.get(21)?,
+        probe_seconds: r.get(22)?,
+        driver_error_count: r.get::<_, i64>(23)?.max(0) as u32,
+        error_signatures_json: r.get(24)?,
+        health_score: r.get::<_, i64>(25)?.clamp(0, 100) as u32,
+        verdict: r.get(26)?,
+        summary: r.get(27)?,
+    })
 }
 
 #[cfg(test)]
@@ -415,6 +629,69 @@ mod tests {
         assert_eq!(maps.len(), 1);
         assert_eq!(maps[0].action_value, "open_calendar");
 
+        store
+            .save_wifi_health_snapshot(&test_wifi_snapshot("6.8.0-1-generic", "iwlwifi"))
+            .unwrap();
+        store
+            .save_wifi_health_snapshot(&test_wifi_snapshot("6.8.0-2-generic", "iwlwifi"))
+            .unwrap();
+
+        let wifi = store.list_wifi_health_snapshots(10).unwrap();
+        assert_eq!(wifi.len(), 2);
+        assert!(wifi.iter().all(|s| s.signal_dbm == Some(-55)));
+        assert!(wifi.iter().all(|s| s.connected));
+
+        let current = store
+            .latest_wifi_snapshot_for_kernel("6.8.0-2-generic")
+            .unwrap()
+            .expect("current kernel snapshot");
+        assert_eq!(current.driver, "iwlwifi");
+        assert_eq!(current.expected_throughput_mbps, Some(144.2));
+
+        let baseline = store
+            .latest_wifi_snapshot_other_kernel("6.8.0-2-generic", Some("iwlwifi"))
+            .unwrap()
+            .expect("baseline from the other kernel");
+        assert_eq!(baseline.kernel_release, "6.8.0-1-generic");
+
+        assert!(store
+            .latest_wifi_snapshot_other_kernel("6.8.0-2-generic", Some("rtl8xxxu"))
+            .unwrap()
+            .is_none());
+
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    fn test_wifi_snapshot(kernel: &str, driver: &str) -> WifiHealthSnapshot {
+        WifiHealthSnapshot {
+            id: format!("{kernel}-{driver}"),
+            timestamp: "2026-12-12T10:00:00+00:00".to_string(),
+            kernel_release: kernel.to_string(),
+            interface: "wlan0".to_string(),
+            driver: driver.to_string(),
+            firmware_version: Some("test-fw".to_string()),
+            connected: true,
+            band: Some("5 GHz".to_string()),
+            frequency_mhz: Some(5180),
+            signal_dbm: Some(-55),
+            noise_dbm: Some(-95),
+            link_quality_pct: Some(90),
+            tx_bitrate_mbps: Some(433.3),
+            rx_bitrate_mbps: Some(400.0),
+            expected_throughput_mbps: Some(144.2),
+            tx_packets_delta: Some(500),
+            tx_retries_delta: Some(4),
+            tx_failed_delta: Some(0),
+            beacon_loss_delta: Some(1),
+            retry_ratio_pct: Some(0.8),
+            ping_avg_ms: Some(4.2),
+            ping_loss_pct: Some(0.0),
+            probe_seconds: 2.0,
+            driver_error_count: 0,
+            error_signatures_json: "[]".to_string(),
+            health_score: 96,
+            verdict: "healthy".to_string(),
+            summary: "test".to_string(),
+        }
     }
 }

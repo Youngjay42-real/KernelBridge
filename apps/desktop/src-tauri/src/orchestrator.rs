@@ -237,17 +237,18 @@ pub fn execute_repair_transaction(
     );
 
     let verification = if strategy.requires_reboot_for_full_effect {
-        VerificationOutcome {
+        verify_persistent_config(&strategy).unwrap_or_else(|| VerificationOutcome {
             passed: true,
             summary: "Persistent configuration applied; reboot or audio reload completes kernel driver initialization.".to_string(),
             details: notes.join(" | "),
-        }
+        })
     } else {
         match category {
             HardwareCategory::SpecialKeys => verify_special_keys(&strategy.id, &profile),
             HardwareCategory::Microphone
             | HardwareCategory::Speakers
             | HardwareCategory::Headphones => verify_audio_repair(&category),
+            HardwareCategory::Wifi => verify_wifi_repair(&strategy),
             _ => VerificationOutcome {
                 passed: true,
                 summary: notes.join("; "),
@@ -280,6 +281,69 @@ pub fn execute_repair_transaction(
         backup_paths,
         verification: Some(verification),
     }
+}
+
+fn verify_wifi_repair(strategy: &RepairStrategy) -> VerificationOutcome {
+    match strategy.id.as_str() {
+        "rfkill_unblock_wifi" => {
+            let out = run_cmd_capture("rfkill", &["list", "wifi"]).unwrap_or_default();
+            let blocked = out.contains("Soft blocked: yes") || out.contains("Hard blocked: yes");
+            VerificationOutcome {
+                passed: !blocked,
+                summary: if blocked {
+                    "Wi-Fi is still blocked after the repair step.".to_string()
+                } else {
+                    "Wi-Fi radio is unblocked.".to_string()
+                },
+                details: out,
+            }
+        }
+        "restart_networkmanager" => {
+            let active = Command::new("systemctl")
+                .args(["is-active", "--quiet", "NetworkManager.service"])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            VerificationOutcome {
+                passed: active,
+                summary: if active {
+                    "NetworkManager is active after the restart.".to_string()
+                } else {
+                    "NetworkManager did not become active.".to_string()
+                },
+                details: "systemctl is-active --quiet NetworkManager.service".to_string(),
+            }
+        }
+        _ => VerificationOutcome {
+            passed: false,
+            summary: "No live Wi-Fi assertion is implemented for this strategy; the configuration was written but not verified.".to_string(),
+            details: strategy.verification_hint.clone(),
+        },
+    }
+}
+
+fn verify_persistent_config(strategy: &RepairStrategy) -> Option<VerificationOutcome> {
+    for op in &strategy.operations {
+        if let RepairOperation::WriteModprobeConf {
+            filename, content, ..
+        } = op
+        {
+            let path = format!("/etc/modprobe.d/{filename}");
+            let passed = std::fs::read_to_string(&path)
+                .map(|actual| actual == *content)
+                .unwrap_or(false);
+            return Some(VerificationOutcome {
+                passed,
+                summary: if passed {
+                    "The persistent modprobe rule is present on disk; reboot (or a module reload) is required before it changes the running driver.".to_string()
+                } else {
+                    "The modprobe rule was not found or did not match after the repair step.".to_string()
+                },
+                details: format!("checked {path}"),
+            });
+        }
+    }
+    None
 }
 
 fn apply_user_operation(profile: &MachineProfile, op: &RepairOperation) -> anyhow::Result<String> {

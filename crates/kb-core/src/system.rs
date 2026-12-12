@@ -396,6 +396,11 @@ pub fn map_package_name(pm: &PackageManager, logical: &str) -> Option<Vec<&'stat
         (PackageManager::Pacman, "iio-sensor-proxy") => Some(vec!["iio-sensor-proxy"]),
         (PackageManager::Zypper, "iio-sensor-proxy") => Some(vec!["iio-sensor-proxy"]),
 
+        (PackageManager::Apt, "linux-firmware") => Some(vec!["linux-firmware"]),
+        (PackageManager::Dnf, "linux-firmware") => Some(vec!["linux-firmware"]),
+        (PackageManager::Pacman, "linux-firmware") => Some(vec!["linux-firmware"]),
+        (PackageManager::Zypper, "linux-firmware") => Some(vec!["kernel-firmware"]),
+
         (PackageManager::Apt, "sof-firmware") => Some(vec!["firmware-sof-signed"]),
         (PackageManager::Dnf, "sof-firmware") => Some(vec!["alsa-sof-firmware"]),
         (PackageManager::Pacman, "sof-firmware") => Some(vec!["sof-firmware"]),

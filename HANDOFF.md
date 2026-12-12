@@ -7,6 +7,7 @@
 - Phase 1 Special Key Repair Engine & Special Keys Studio UI.
 - Phase 2 Audio Repair Engine, Live PCM Microphone Test, Left/Right/Stereo Chime Test, & Per-Application Mixer.
 - Phase 3–5 Foundations (Biometrics, DRM Privacy Screen, Extended Modules, Kernel Regression Detection, Ed25519 Signed Registry, Polkit Policy).
+- Wi-Fi Link Health Engine: live `iw`/`ethtool`/station-counter probing, local-gateway ICMP checks, `journalctl` driver-error signatures, SQLite snapshots keyed by kernel + driver, conservative cross-kernel comparison, and evidence-gated `iwlwifi` workarounds with the Wi-Fi Link Health card in the Hardware Hub.
 - High-contrast workstation UI refresh with persistent dark/light themes, simplified repair navigation, and an About page linking safely to `https://github.com/Youngjay42-real` through a URL-scoped Tauri opener capability. Svelte check, Vite build, Rust check, and native launch passed on 2026-12-12; automated screenshot capture was denied by GNOME.
 
 ## Release Packaging Incident (2026-12-12)
