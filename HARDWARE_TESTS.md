@@ -1,0 +1,45 @@
+# HARDWARE_TESTS.md
+
+## Reference Testing Machine
+- **Vendor / Model:** HP EliteBook x360 1030 G3 (`SKU: 5KW73US#ABA`, Board `8438`, BIOS `Q90 Ver. 01.32.00`)
+- **OS / Kernel:** Ubuntu 26.04.1 LTS (`resolute`), Linux `7.0.0-44-generic` (`x86_64`)
+- **Desktop Session:** `ubuntu:GNOME` on Wayland (`wayland-0`)
+
+## Observed Hardware Baseline (2026-12-12)
+1. **Input / Special Keys:**
+   - `AT Translated Set 2 keyboard` (`/dev/input/event4`)
+   - `Wireless hotkeys` (`HPQ6001/input0`, `/dev/input/event11`)
+   - `Intel HID events` (`INT33D5:00`, `/dev/input/event12`, `intel_hid` loaded with `enable_5_button_array=N`, `enable_sw_tablet_mode=1`)
+   - `Intel Virtual Buttons` (`INT33D6:00`, `/dev/input/event13`)
+   - `Intel Virtual Switches` (`INT33D6:00`, `/dev/input/event14`)
+   - `HP WMI hotkeys` (`wmi/input0`, `/dev/input/event18`, `hp_wmi` loaded)
+   - `/dev/input/event*` permissions are `root:input` (`0660`); user `youngjay` is not in `input` group — confirming the necessity of `kernelbridge-repaird` Polkit burst capture.
+2. **Audio (`Conexant CX11970`):**
+   - ALSA Card 0 `HDA-Intel - HDA Intel PCH`, Codec `Conexant CX11970` (`0x14f120d0`, Subsystem `0x103c8438`) + Codec 2 `Intel Kabylake HDMI` (`0x8086280b`)
+   - PipeWire 1.6.2 + WirePlumber 1.6.2 active; `Active Profile: output:analog-stereo+input:analog-stereo`
+   - Observed `Headphone Phantom Jack`, `Internal Mic Phantom Jack`, `Mic Phantom Jack`, `Speaker Phantom Jack` (`availability unknown` in PipeWire)
+   - Observed `Mic Boost` = `0,0`, `Capture` = `80,80` (`on`), `Capture Source` = `1`
+   - Observed WirePlumber default configured sink pinned to disconnected `bluez_output.AC:12:2F:84:F7:3A`.
+3. **Privacy Screen:**
+   - `/sys/class/drm/card1-eDP-1` does NOT expose `privacy_screen_sw_state` or `privacy_screen_hw_state` on `7.0.0-44-generic`.
+4. **Biometrics & Camera:**
+   - Fingerprint USB ID `138a:00ab` (`Validity Sensors, Inc.`)
+   - Camera USB ID `04ca:7078` (`Lite-On Technology Corp. HP Full-HD Camera`, `/dev/video0`..`/dev/video3`).
+
+## Software & Hardware Verification Runs
+- **2026-12-12 — Cross-model repair scoping:** `cargo test -p kb-registry` passed 2 tests. `model_specific_repairs_do_not_leak_to_other_laptops` verifies an unrelated Lenovo ThinkPad profile receives none of the built-in HP recipes, while a matching HP EliteBook x360 profile receives the scoped special-key recipes. Registry matching now also enforces declared distro and minimum-kernel criteria.
+- **2026-12-12 — Dark-theme/About UI check & production build:** `cd apps/desktop && npm run check && npm run build` passed (`svelte-check`: `0` errors, `0` warnings; `vite build`: 127 modules transformed and `dist/` built cleanly). `cargo check -p kernelbridge-desktop` also passed with the scoped Tauri opener integration. The native process launched through `npm run tauri dev`; GNOME denied automated screenshot capture, so this is not a claim of completed pixel-level review.
+- **2026-12-12 — Rust workspace tests (`cargo test --workspace -- --nocapture`):**
+  - `kb-core`: `sqlite_roundtrip_transactions_and_mappings` passed.
+  - `kb-input`: 4 unit tests passed (`decodes_real_kernel_key_bitmap`, `decodes_hp_wmi_bitmap`, `detects_duplicate_mapping_conflict`, `classifies_long_and_double_press`) + live host smoke test `live_host_special_keys_diagnosis_runs_cleanly` passed, identifying `enable_5_button_array=N` on `intel_hid` and proposing `enable_intel_hid_5_button_array`.
+  - `kb-audio`: `live_host_audio_diagnosis_and_mixer_work` passed on Card 0 (`PCH`, Conexant CX11970 + Kabylake HDMI), detecting Phantom Jacks, `Mic Boost=0`, and stale Bluetooth sink configuration, and proposing `unmute_and_boost_alsa_capture` and `conexant_hda_power_save_and_quirk`.
+  - `kb-registry`: `verifies_signed_registry_and_rejects_tampering` passed (Ed25519 signature + tamper rejection).
+  - `kb-repair-service`: `enforces_strict_allowlists` passed + `kernelbridge-repaird --stdin-json` responded `{"ok":true,"message":"kernelbridge-repaird ready"}`.
+- **2026-12-12 — UI Redesign & Multi-Distro Packaging (`./scripts/build-packages.sh`):**
+  - `svelte-check`: `0` errors, `0` warnings; `vite build` succeeded.
+  - `cargo test --workspace`: all unit & host smoke tests passed.
+  - Built `target/release/bundle/deb/KernelBridge_0.1.0_amd64.deb` (`5.79 MiB`), `target/release/bundle/rpm/KernelBridge-0.1.0-1.x86_64.rpm` (`5.80 MiB`), and `target/release/bundle/appimage/KernelBridge_0.1.0_amd64.AppImage` (`91.06 MiB`).
+  - Verified `dpkg-deb -c` includes `/usr/bin/kernelbridge-desktop`, `/usr/lib/kernelbridge/kernelbridge-repaird`, and `/usr/share/polkit-1/actions/org.youngtechsperts.kernelbridge.policy`.
+- **Pending interactive physical tests (require user presence/Polkit approval):**
+  - Interactive physical button press capture & repair application for Side Volume, F2 Privacy, F12 Calendar, Answer/Hang-up, External Monitor.
+  - Live microphone speaking verification (`sample_mic_live`) and speaker/headset playback confirmation (`play_speaker_tone`).

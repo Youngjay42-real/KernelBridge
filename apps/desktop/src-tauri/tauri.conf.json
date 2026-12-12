@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "KernelBridge",
+  "version": "0.1.0",
+  "identifier": "org.youngtechsperts.kernelbridge",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "KernelBridge — Linux Hardware Repair Workshop",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 680,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage"],
+    "icon": [
+      "icons/icon.png"
+    ],
+    "publisher": "YoungTechsperts",
+    "shortDescription": "Linux Hardware Repair Engine",
+    "longDescription": "KernelBridge automatically identifies, troubleshoots and repairs malfunctioning hardware on Linux desktops. Developed by YoungTechsperts.",
+    "category": "Utility",
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37",
+          "libgtk-3-0",
+          "libasound2",
+          "libdbus-1-3"
+        ],
+        "section": "utils",
+        "priority": "optional",
+        "files": {
+          "/usr/lib/kernelbridge/kernelbridge-repaird": "../../../target/release/kernelbridge-repaird",
+          "/usr/share/polkit-1/actions/org.youngtechsperts.kernelbridge.policy": "../../../packaging/polkit/org.youngtechsperts.kernelbridge.policy"
+        }
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "alsa-lib",
+          "dbus-libs"
+        ],
+        "release": "1",
+        "files": {
+          "/usr/lib/kernelbridge/kernelbridge-repaird": "../../../target/release/kernelbridge-repaird",
+          "/usr/share/polkit-1/actions/org.youngtechsperts.kernelbridge.policy": "../../../packaging/polkit/org.youngtechsperts.kernelbridge.policy"
+        }
+      },
+      "appimage": {
+        "files": {
+          "usr/lib/kernelbridge/kernelbridge-repaird": "../../../target/release/kernelbridge-repaird",
+          "usr/share/polkit-1/actions/org.youngtechsperts.kernelbridge.policy": "../../../packaging/polkit/org.youngtechsperts.kernelbridge.policy"
+        }
+      }
+    }
+  }
+}

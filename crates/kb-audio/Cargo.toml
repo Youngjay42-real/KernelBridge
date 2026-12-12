@@ -1,0 +1,21 @@
+[package]
+name = "kb-audio"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+kb-core = { path = "../kb-core" }
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+alsa.workspace = true
+regex.workspace = true
+dirs.workspace = true
+async-trait.workspace = true

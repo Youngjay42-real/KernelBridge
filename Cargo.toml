@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kb-core",
+    "crates/kb-input",
+    "crates/kb-audio",
+    "crates/kb-hardware",
+    "crates/kb-registry",
+    "crates/kb-repair-service",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["YoungTechsperts"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/YoungTechsperts/KernelBridge"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.43", features = ["full"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.11", features = ["v4", "serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+evdev = "0.12"
+nix = { version = "0.29", features = ["ioctl", "poll", "fs", "user", "signal"] }
+alsa = "0.9"
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+sha2 = "0.10"
+hex = "0.4"
+regex = "1.11"
+dirs = "6.0"
+async-trait = "0.1"

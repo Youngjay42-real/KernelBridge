@@ -1,0 +1,23 @@
+[package]
+name = "kb-repair-service"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kernelbridge-repaird"
+path = "src/main.rs"
+
+[dependencies]
+kb-core = { path = "../kb-core" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+evdev.workspace = true
+nix.workspace = true
+sha2.workspace = true
+hex.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
