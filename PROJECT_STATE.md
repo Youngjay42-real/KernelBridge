@@ -16,7 +16,7 @@
 
 ## Latest Verification (2026-12-12)
 - **v0.1.1 packaging correction:** Rebuilt all three Linux bundles from the current source after the v0.1.0 release was found to embed stale frontend assets (`index-BJ0mKtgI.css` instead of the current `index-cVomMSt9.css`). `scripts/verify-release-assets.sh` now extracts each `.deb`, `.rpm`, and `.AppImage` and asserts that all embed `index-DmfAzNar.js` / `index-cVomMSt9.css` before publishing.
-- **v0.1.1 published:** Release `v0.1.1` is live, and the stale `v0.1.0` release and tag were deleted. Published `.deb` sha256 `c01a63c3…96731` and `.rpm` sha256 `cf8674bf…9b74c` match the local build artifacts exactly (verified through GitHub's asset digests). The locally installed `kernel-bridge` package is now `0.1.1`, and `/usr/bin/kernelbridge-desktop` embeds `index-DmfAzNar.js` / `index-cVomMSt9.css` — the green UI shown in the README.
+- **v0.1.1 published:** Release `v0.1.1` is live, and the stale `v0.1.0` release and tag were deleted. Published `.deb` sha256 `c01a63c3…96731` and `.rpm` sha256 `cf8674bf…9b74c` match the local build artifacts exactly (verified through GitHub's asset digests). The locally installed `kernel-bridge` package is now `0.1.1`, and `/usr/bin/kernelbridge-desktop` embeds `index-DmfAzNar.js` / `index-cVomMSt9.css` — the green UI shown in the README. The AppImage is live too: sha256 `1628e28b…decc`, matching `SHA256SUMS.txt`, and all four `releases/latest/download/` links return HTTP 200.
 - `cd apps/desktop && npm run check` passed with 0 errors and 0 warnings.
 - `cd apps/desktop && npm run build` passed (127 modules transformed).
 - `cargo check -p kernelbridge-desktop` passed with `tauri-plugin-opener` integrated.
