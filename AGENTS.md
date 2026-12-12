@@ -19,3 +19,4 @@ KernelBridge targets **any supported Linux laptop**, not one developer machine. 
 2. **Never run the GUI as root.** All privileged actions go through `kernelbridge-repaird` + Polkit.
 3. **Never fake repairs or hardware capabilities.** Do not substitute screen dimming for Sure View privacy screens, do not mark a mic working just because it lists in PipeWire, and do not pretend `fprintd` alone drives `138a:00ab`.
 4. **Update continuity docs** (`PROJECT_STATE.md`, `HARDWARE_TESTS.md`, `KNOWN_ISSUES.md`, `HANDOFF.md`) whenever tests or physical hardware repairs run.
+5. **Never publish stale binaries.** Run `./scripts/build-packages.sh` immediately before a release, then run `./scripts/verify-release-assets.sh` and confirm the `.deb`, `.rpm`, and `.AppImage` embed the hashes referenced by `apps/desktop/dist/index.html`. Existing files in `target/release/bundle/` are not proof that the current source was built.

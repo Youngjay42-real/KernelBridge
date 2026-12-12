@@ -32,13 +32,13 @@ KernelBridge is a free, open-source Linux hardware repair engine. It profiles th
 
 ## Download
 
-**Latest release: [v0.1.0](https://github.com/Youngjay42-real/KernelBridge/releases/latest)** · Linux x86_64
+**Latest release: [v0.1.1](https://github.com/Youngjay42-real/KernelBridge/releases/latest)** · Linux x86_64
 
 | Package | Best for | Download |
 |---|---|---|
-| **AppImage** | Any x86_64 Linux distribution | [KernelBridge_0.1.0_amd64.AppImage](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/KernelBridge_0.1.0_amd64.AppImage) |
-| **Debian / Ubuntu** | Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin | [KernelBridge_0.1.0_amd64.deb](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/KernelBridge_0.1.0_amd64.deb) |
-| **Fedora / RHEL** | Fedora, RHEL, CentOS Stream, openSUSE | [KernelBridge-0.1.0-1.x86_64.rpm](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/KernelBridge-0.1.0-1.x86_64.rpm) |
+| **AppImage** | Any x86_64 Linux distribution | [KernelBridge_0.1.1_amd64.AppImage](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/KernelBridge_0.1.1_amd64.AppImage) |
+| **Debian / Ubuntu** | Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin | [KernelBridge_0.1.1_amd64.deb](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/KernelBridge_0.1.1_amd64.deb) |
+| **Fedora / RHEL** | Fedora, RHEL, CentOS Stream, openSUSE | [KernelBridge-0.1.1-1.x86_64.rpm](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/KernelBridge-0.1.1-1.x86_64.rpm) |
 | **Checksums** | Verify your download | [SHA256SUMS.txt](https://github.com/Youngjay42-real/KernelBridge/releases/latest/download/SHA256SUMS.txt) |
 
 Every package includes the **`kernelbridge-repaird`** privileged helper and its Polkit policy. The desktop app itself always runs as your normal user.
@@ -47,17 +47,17 @@ Every package includes the **`kernelbridge-repaird`** privileged helper and its 
 
 ```bash
 # AppImage — universal
-chmod +x KernelBridge_0.1.0_amd64.AppImage
-./KernelBridge_0.1.0_amd64.AppImage
+chmod +x KernelBridge_0.1.1_amd64.AppImage
+./KernelBridge_0.1.1_amd64.AppImage
 
 # If your system does not have FUSE:
-./KernelBridge_0.1.0_amd64.AppImage --appimage-extract-and-run
+./KernelBridge_0.1.1_amd64.AppImage --appimage-extract-and-run
 
 # Debian / Ubuntu
-sudo apt install ./KernelBridge_0.1.0_amd64.deb
+sudo apt install ./KernelBridge_0.1.1_amd64.deb
 
 # Fedora / RHEL
-sudo dnf install ./KernelBridge-0.1.0-1.x86_64.rpm
+sudo dnf install ./KernelBridge-0.1.1-1.x86_64.rpm
 ```
 
 Verify a download:
@@ -203,9 +203,9 @@ npm --prefix apps/desktop install
 Artifacts are written to:
 
 ```text
-target/release/bundle/deb/KernelBridge_0.1.0_amd64.deb
-target/release/bundle/rpm/KernelBridge-0.1.0-1.x86_64.rpm
-target/release/bundle/appimage/KernelBridge_0.1.0_amd64.AppImage
+target/release/bundle/deb/KernelBridge_0.1.1_amd64.deb
+target/release/bundle/rpm/KernelBridge-0.1.1-1.x86_64.rpm
+target/release/bundle/appimage/KernelBridge_0.1.1_amd64.AppImage
 ```
 
 ### Run in development
@@ -226,7 +226,7 @@ cd apps/desktop && npm run check
 
 ## Status and roadmap
 
-KernelBridge v0.1.0 ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection).
+KernelBridge v0.1.1 ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection).
 
 Still in progress:
 

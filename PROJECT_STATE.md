@@ -15,6 +15,7 @@
 - **Multi-Distro Packaging (`scripts/build-packages.sh` & `tauri.conf.json`):** Configured and built Debian (`.deb`), Fedora (`.rpm`), and universal Linux (`.AppImage`) bundles with `kernelbridge-repaird` and Polkit policy included, plus `ID_LIKE` distro detection and `dnf5` support.
 
 ## Latest Verification (2026-12-12)
+- **v0.1.1 packaging correction:** Rebuilt all three Linux bundles from the current source after the v0.1.0 release was found to embed stale frontend assets (`index-BJ0mKtgI.css` instead of the current `index-cVomMSt9.css`). `scripts/verify-release-assets.sh` now extracts each `.deb`, `.rpm`, and `.AppImage` and asserts that all embed `index-DmfAzNar.js` / `index-cVomMSt9.css` before publishing.
 - `cd apps/desktop && npm run check` passed with 0 errors and 0 warnings.
 - `cd apps/desktop && npm run build` passed (127 modules transformed).
 - `cargo check -p kernelbridge-desktop` passed with `tauri-plugin-opener` integrated.

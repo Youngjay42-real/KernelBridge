@@ -9,6 +9,10 @@
 - Phase 3–5 Foundations (Biometrics, DRM Privacy Screen, Extended Modules, Kernel Regression Detection, Ed25519 Signed Registry, Polkit Policy).
 - High-contrast workstation UI refresh with persistent dark/light themes, simplified repair navigation, and an About page linking safely to `https://github.com/Youngjay42-real` through a URL-scoped Tauri opener capability. Svelte check, Vite build, Rust check, and native launch passed on 2026-12-12; automated screenshot capture was denied by GNOME.
 
+## Release Packaging Incident (2026-12-12)
+- `v0.1.0` packages were published from bundle artifacts built at 08:26, before the green UI was finalized at 18:13. The installed app showed the old blue interface (`index-BJ0mKtgI.css`), while the repository and screenshots showed the correct UI (`index-cVomMSt9.css`).
+- `v0.1.1` was rebuilt from current source with `./scripts/build-packages.sh`. Before publishing any future release, verify the embedded frontend hashes inside the `.deb`, `.rpm`, and `.AppImage` match `apps/desktop/dist/index.html`, and never upload an existing `target/release/bundle/` artifact without rebuilding it.
+
 ## Next Immediate Steps for Continuing Agent
 1. Install `kernelbridge-repaird` (`target/release/kernelbridge-repaird`) to `/usr/lib/kernelbridge/kernelbridge-repaird` and `packaging/polkit/org.youngtechsperts.kernelbridge.policy` to `/usr/share/polkit-1/actions/` on test machines when testing privileged Polkit repairs.
 2. Add the `--remap-daemon <config_path>` binary entrypoint (using `evdev::uinput::VirtualDeviceBuilder` + `RemapDaemonRunner`) so `kernelbridge-remap.service` runs long-press / double-press / chord interception in the background across Wayland & X11.
