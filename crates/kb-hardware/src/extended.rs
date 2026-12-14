@@ -215,11 +215,14 @@ fn diagnose_wifi() -> DiagnosisReport {
         });
     }
 
-    // Intel iwlwifi tuning. Only offered when the driver is actually loaded;
-    // power saving is a common cause of dropouts, while coexistence and 802.11n
-    // options are gated on evidence from the live link so they are not applied
-    // speculatively.
-    if Path::new("/sys/module/iwlwifi").exists() {
+    // Intel iwlwifi tuning. Only offered when iwlwifi owns the active link;
+    // a loaded module on a laptop that is currently using a USB adapter must
+    // not surface Intel-specific repairs.
+    let active_is_iwlwifi = link
+        .as_ref()
+        .map(|s| s.snapshot.driver == "iwlwifi")
+        .unwrap_or(false);
+    if Path::new("/sys/module/iwlwifi").exists() && active_is_iwlwifi {
         steps.push(DiagnosticStep {
             layer: "Intel Wi-Fi Driver (`iwlwifi`)".to_string(),
             status: "ok".to_string(),
@@ -589,5 +592,26 @@ fn diagnose_convertible_sensors(
         steps,
         strategies,
         hardware_gap_explanation: None,
+    }
+}
+
+#[cfg(test)]
+mod wifi_scope_tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn live_iwlwifi_repairs_match_the_active_driver() {
+        let sample = crate::wifi_health::collect_wifi_link(false).expect("a Wi-Fi interface");
+        let diag = diagnose_wifi();
+        let offers_iwlwifi = diag
+            .strategies
+            .iter()
+            .any(|s| s.id.starts_with("iwlwifi_"));
+        assert_eq!(
+            offers_iwlwifi,
+            sample.snapshot.driver == "iwlwifi",
+            "Intel-specific repairs must only appear when iwlwifi owns the active link"
+        );
     }
 }
