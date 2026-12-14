@@ -238,8 +238,9 @@ pub fn execute_repair_transaction(
 
     let verification = if strategy.requires_reboot_for_full_effect {
         verify_persistent_config(&strategy).unwrap_or_else(|| VerificationOutcome {
-            passed: true,
-            summary: "Persistent configuration applied; reboot or audio reload completes kernel driver initialization.".to_string(),
+            passed: false,
+            summary: "The change is recorded and will take effect after a reboot. No automatic post-reboot verification exists yet, so functionality is not claimed as verified."
+                .to_string(),
             details: notes.join(" | "),
         })
     } else {
@@ -250,9 +251,9 @@ pub fn execute_repair_transaction(
             | HardwareCategory::Headphones => verify_audio_repair(&category),
             HardwareCategory::Wifi => verify_wifi_repair(&strategy),
             _ => VerificationOutcome {
-                passed: true,
-                summary: notes.join("; "),
-                details: "Operations completed".to_string(),
+                passed: false,
+                summary: "Operations completed, but no automated functional verification exists for this category. The repair is recorded as applied, not verified.".to_string(),
+                details: notes.join("; "),
             },
         }
     };
@@ -340,6 +341,23 @@ fn verify_persistent_config(strategy: &RepairStrategy) -> Option<VerificationOut
                     "The modprobe rule was not found or did not match after the repair step.".to_string()
                 },
                 details: format!("checked {path}"),
+            });
+        }
+        if let RepairOperation::SetSysfsValue { path, value } = op {
+            // Read-back verification: the kernel accepted the value if the
+            // sysfs attribute now reports it.
+            let actual = std::fs::read_to_string(path)
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default();
+            let passed = actual == *value;
+            return Some(VerificationOutcome {
+                passed,
+                summary: if passed {
+                    format!("{path} now reports {value}.")
+                } else {
+                    format!("{path} reports `{actual}`, expected `{value}`; the kernel may have rejected or clamped the value.")
+                },
+                details: format!("read back {path}"),
             });
         }
     }

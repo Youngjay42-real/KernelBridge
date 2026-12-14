@@ -1,6 +1,7 @@
 pub mod db;
 pub mod regression;
 pub mod repair;
+pub mod smart_repair;
 pub mod system;
 pub mod wifi;
 
@@ -20,4 +21,5 @@ pub use system::{
     detect_machine_profile, map_package_name, read_sysfs_trimmed, run_cmd_capture,
     DesktopEnvironment, DisplayServer, MachineProfile, PackageManager,
 };
+pub use smart_repair::{build_smart_candidates, subsystem_for_category, SmartRepairCandidate, Subsystem};
 pub use wifi::{compare_wifi_health, WifiHealthComparison};

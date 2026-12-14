@@ -157,6 +157,13 @@ impl KnowledgeStore {
                 FOREIGN KEY(profile_id) REFERENCES key_profiles(id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS repair_locks (
+                subsystem TEXT PRIMARY KEY,
+                transaction_id TEXT NOT NULL,
+                acquired_at TEXT NOT NULL,
+                pid INTEGER NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS kernel_snapshots (
                 id TEXT PRIMARY KEY,
                 kernel_release TEXT NOT NULL,
@@ -544,6 +551,78 @@ impl KnowledgeStore {
             None => Ok(None),
         }
     }
+
+    /// Take exclusive ownership of a subsystem for the duration of one repair
+    /// transaction. Fails when another live transaction already holds it, so
+    /// two repairs can never race on the same hardware stack. Locks left by
+    /// dead processes (crash, power loss) are reclaimed automatically.
+    pub fn acquire_subsystem_lock(
+        &self,
+        subsystem: &str,
+        transaction_id: &str,
+    ) -> anyhow::Result<()> {
+        self.reclaim_stale_locks()?;
+        let conn = self.conn.lock().unwrap();
+        let inserted = conn.execute(
+            "INSERT OR IGNORE INTO repair_locks (subsystem, transaction_id, acquired_at, pid)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![subsystem, transaction_id, Utc::now().to_rfc3339(), std::process::id()],
+        )?;
+        if inserted == 1 {
+            return Ok(());
+        }
+        let holder: (String, i64) = conn.query_row(
+            "SELECT transaction_id, pid FROM repair_locks WHERE subsystem = ?1",
+            params![subsystem],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        anyhow::bail!(
+            "Subsystem `{}` is locked by transaction `{}` (pid {}). Wait for it to finish or roll it back.",
+            subsystem,
+            holder.0,
+            holder.1
+        )
+    }
+
+    pub fn release_subsystem_lock(&self, subsystem: &str, transaction_id: &str) -> anyhow::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM repair_locks WHERE subsystem = ?1 AND transaction_id = ?2",
+            params![subsystem, transaction_id],
+        )?;
+        Ok(())
+    }
+
+    /// Drop locks whose owning process no longer exists (crash recovery).
+    /// Locks held by this process or any live process are preserved.
+    pub fn reclaim_stale_locks(&self) -> anyhow::Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let rows: Vec<(String, i64)> = {
+            let mut stmt = conn.prepare("SELECT subsystem, pid FROM repair_locks")?;
+            let mapped: Vec<_> = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            mapped
+        };
+        let mut reclaimed = 0;
+        for (subsystem, pid) in rows {
+            if pid != 0 && !pid_alive(pid) {
+                conn.execute(
+                    "DELETE FROM repair_locks WHERE subsystem = ?1",
+                    params![subsystem],
+                )?;
+                reclaimed += 1;
+            }
+        }
+        Ok(reclaimed)
+    }
+}
+
+fn pid_alive(pid: i64) -> bool {
+    if pid <= 0 {
+        return false;
+    }
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
 }
 
 fn map_wifi_snapshot_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<WifiHealthSnapshot> {
@@ -658,6 +737,23 @@ mod tests {
             .latest_wifi_snapshot_other_kernel("6.8.0-2-generic", Some("rtl8xxxu"))
             .unwrap()
             .is_none());
+
+        // Subsystem locks: exclusive while held, reclaimed after a crash.
+        store.acquire_subsystem_lock("audio", "tx-a").unwrap();
+        assert!(store.acquire_subsystem_lock("audio", "tx-b").is_err());
+        store.release_subsystem_lock("audio", "tx-a").unwrap();
+        store.acquire_subsystem_lock("audio", "tx-b").unwrap();
+        // Simulate a crashed holder: dead PID must be reclaimed.
+        {
+            let conn = store.conn.lock().unwrap();
+            conn.execute(
+                "UPDATE repair_locks SET pid = 2147483000 WHERE subsystem = 'audio'",
+                [],
+            )
+            .unwrap();
+        }
+        assert_eq!(store.reclaim_stale_locks().unwrap(), 1);
+        store.acquire_subsystem_lock("audio", "tx-c").unwrap();
 
         let _ = std::fs::remove_file(&tmp);
     }

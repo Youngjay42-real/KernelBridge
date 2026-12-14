@@ -1,4 +1,5 @@
 mod orchestrator;
+mod smart;
 
 use chrono::Utc;
 use kb_audio::{
@@ -11,7 +12,7 @@ use kb_core::regression::capture_current_snapshot;
 use kb_core::{
     detect_kernel_regressions, detect_machine_profile, DiagnosisReport, HardwareCategory,
     KernelRegressionFinding, KeyMappingRecord, KeyProfileRecord, KnowledgeStore, MachineProfile,
-    RepairStrategy, RepairTransactionRecord, RepairTransactionResult,
+    RepairStrategy, RepairTransactionRecord, RepairTransactionResult, SmartRepairCandidate,
 };
 use kb_hardware::{
     get_privacy_screen_state, list_kbd_backlight_leds, probe_wifi_health,
@@ -50,8 +51,15 @@ pub struct AudioFullDetails {
 #[derive(Serialize)]
 pub struct AutomatedScanReport {
     pub profile: MachineProfile,
+    /// Every real diagnosis from the scan, healthy or not. The UI must not
+    /// treat absence from `issues` as proof of health.
+    pub diagnostics: Vec<DiagnosisReport>,
+    /// Kept for compatibility with existing views: only abnormal/actionable
+    /// reports.
     pub issues: Vec<DiagnosisReport>,
     pub regressions: Vec<KernelRegressionFinding>,
+    pub smart_candidates: Vec<SmartRepairCandidate>,
+    pub scanned_at: String,
 }
 
 #[tauri::command]
@@ -79,38 +87,49 @@ fn diagnose_category(
 #[tauri::command]
 fn run_automated_scan(state: State<'_, AppState>) -> AutomatedScanReport {
     let profile = detect_machine_profile();
-    let categories = [
-        HardwareCategory::SpecialKeys,
-        HardwareCategory::Microphone,
-        HardwareCategory::Speakers,
-        HardwareCategory::Headphones,
-        HardwareCategory::PrivacyScreen,
-        HardwareCategory::Fingerprint,
-        HardwareCategory::FacialRecognition,
-        HardwareCategory::Wifi,
-        HardwareCategory::Bluetooth,
-    ];
+    let diagnostics = smart::collect_all_diagnoses(&profile);
     let mut issues = Vec::new();
     let mut healthy_cats = Vec::new();
 
-    for cat in categories {
-        let diag = diagnose_with_registry(&profile, cat.clone(), None, None, None);
+    for diag in &diagnostics {
         if diag.healthy {
-            healthy_cats.push(format!("{cat:?}"));
+            healthy_cats.push(format!("{:?}", diag.category));
         }
         if !diag.healthy || !diag.strategies.is_empty() || diag.hardware_gap_explanation.is_some() {
-            issues.push(diag);
+            issues.push(diag.clone());
         }
     }
 
     let _ = capture_current_snapshot(&state.store, &profile, healthy_cats);
     let regressions = detect_kernel_regressions(&state.store, &profile);
+    let smart_candidates = kb_core::build_smart_candidates(&diagnostics);
 
     AutomatedScanReport {
         profile,
+        diagnostics,
         issues,
         regressions,
+        smart_candidates,
+        scanned_at: Utc::now().to_rfc3339(),
     }
+}
+
+#[tauri::command]
+fn plan_smart_repairs() -> smart::SmartRepairPlan {
+    let profile = detect_machine_profile();
+    smart::plan_smart_repairs(&profile)
+}
+
+#[tauri::command]
+async fn execute_smart_repairs(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    selections: Vec<SmartRepairCandidate>,
+) -> Result<smart::SmartRepairBatchResult, String> {
+    let store = state.store.clone();
+    tokio::task::spawn_blocking(move || smart::execute_smart_repairs(&app, &store, &selections))
+        .await
+        .map_err(|e| format!("Smart repair task error: {e}"))?
 }
 
 #[tauri::command]
@@ -437,6 +456,8 @@ pub fn run() {
             get_machine_profile,
             diagnose_category,
             run_automated_scan,
+            plan_smart_repairs,
+            execute_smart_repairs,
             wifi_health_report,
             apply_repair_strategy,
             rollback_repair_transaction,
