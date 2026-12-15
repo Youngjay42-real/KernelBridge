@@ -97,6 +97,13 @@ pub struct SmartRepairCandidate {
 /// fabricated confidence percentage anywhere in this module.
 pub fn build_smart_candidates(reports: &[DiagnosisReport]) -> Vec<SmartRepairCandidate> {
     let mut candidates: Vec<SmartRepairCandidate> = Vec::new();
+    // The UI keys its candidate list (and tracks selection) by `id`, so ids
+    // must be unique across the whole plan — not just within one report.
+    // Several categories share one diagnosis (microphone/speakers/headphones
+    // all run the audio diagnosis), which emits the same strategy ids at the
+    // same index; `strategy#idx` alone therefore collided and crashed the
+    // Smart Repair workspace with Svelte's `each_key_duplicate` error.
+    let mut id_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
 
     for report in reports {
         if report.healthy && report.strategies.is_empty() {
@@ -104,8 +111,16 @@ pub fn build_smart_candidates(reports: &[DiagnosisReport]) -> Vec<SmartRepairCan
         }
         let subsystem = subsystem_for_category(&report.category);
         for (idx, strategy) in report.strategies.iter().enumerate() {
+            let base_id = format!("{:?}:{}#{}", report.category, strategy.id, idx);
+            let occurrence = id_counts.entry(base_id.clone()).or_insert(0);
+            let id = if *occurrence == 0 {
+                base_id
+            } else {
+                format!("{}~{}", base_id, occurrence)
+            };
+            *occurrence += 1;
             candidates.push(SmartRepairCandidate {
-                id: format!("{}#{}", strategy.id, idx),
+                id,
                 category: report.category.clone(),
                 subsystem,
                 title: strategy.title.clone(),
@@ -266,6 +281,26 @@ mod tests {
         // Healthy but tunable links still surface their strategy.
         let tunable = report(HardwareCategory::Speakers, true, RepairRiskLevel::Low, false, false);
         assert_eq!(build_smart_candidates(&[tunable]).len(), 1);
+    }
+
+    /// Regression test: microphone/speakers/headphones share the audio
+    /// diagnosis, so the same strategy id at the same index appears under
+    /// several categories. Their candidate ids must still be unique, or the
+    /// UI's keyed list throws `each_key_duplicate` and Smart Repair can never
+    /// render (retrying re-renders the same duplicates).
+    #[test]
+    fn candidate_ids_unique_when_categories_share_strategies() {
+        let reports = vec![
+            report(HardwareCategory::Microphone, false, RepairRiskLevel::Low, false, false),
+            report(HardwareCategory::Speakers, false, RepairRiskLevel::Low, false, false),
+            report(HardwareCategory::Headphones, false, RepairRiskLevel::Low, false, false),
+            // Even a wholly duplicated report must not reuse an id.
+            report(HardwareCategory::Microphone, false, RepairRiskLevel::Low, false, false),
+        ];
+        let ranked = build_smart_candidates(&reports);
+        assert_eq!(ranked.len(), 4);
+        let unique: std::collections::HashSet<&str> = ranked.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(unique.len(), ranked.len(), "duplicate candidate ids: {:?}", ranked.iter().map(|c| &c.id).collect::<Vec<_>>());
     }
 
     #[test]

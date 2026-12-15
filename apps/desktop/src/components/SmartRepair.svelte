@@ -69,6 +69,10 @@
       ? Math.round((progress.step_index / progress.total_steps) * 100)
       : 0
   );
+  // List keys below include the index as a belt-and-braces guard: candidate
+  // ids are unique by construction in the backend, but a duplicate key throws
+  // `each_key_duplicate` and takes the whole workspace down, so the UI never
+  // trusts the payload enough to crash on it.
   let visibleCandidates = $derived(
     plan
       ? focusCategory
@@ -329,7 +333,7 @@
             <Icon name="alert" size={16} />
             <strong>Confirm {pendingPicks.length} repair{pendingPicks.length === 1 ? "" : "s"}</strong>
           </div>
-          {#each pendingPicks as pick (pick.id)}
+          {#each pendingPicks as pick, pickIndex (pick.category + ":" + pick.id + ":" + pickIndex)}
             <span class="mono subtext" style="font-size: 11.5px;">
               · [{pick.subsystem}] {pick.title}
             </span>
@@ -413,7 +417,7 @@
       {/if}
 
       <div class="col" style="gap: 10px;">
-        {#each visibleCandidates as candidate (candidate.id)}
+        {#each visibleCandidates as candidate, candidateIndex (candidate.category + ":" + candidate.id + ":" + candidateIndex)}
           <div class="card col" style="gap: 10px; border-left: 3px solid var(--border-strong);">
             <div class="row-between">
               <label class="row" style="gap: 10px; cursor: pointer;">

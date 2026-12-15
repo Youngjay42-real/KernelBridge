@@ -233,7 +233,7 @@
       <div class="card-inset subtext">No built-in community entries matched this hardware profile.</div>
     {:else}
       <div class="col" style="gap: 8px;">
-        {#each communityMatches as m (m.category + ":" + m.strategy.id)}
+        {#each communityMatches as m, matchIndex (m.category + ":" + m.strategy.id + ":" + matchIndex)}
           <div class="card-inset row-between">
             <div class="col" style="gap: 2px; flex: 1; padding-right: 12px;">
               <div class="row" style="gap: 6px;">

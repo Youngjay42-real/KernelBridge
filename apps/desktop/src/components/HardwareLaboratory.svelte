@@ -205,7 +205,7 @@
     <div class="card subtext">Inspecting kernel interfaces, drivers and devices…</div>
   {:else}
     <div class="col" style="gap: 10px;">
-      {#each visible() as d (d.category)}
+      {#each visible() as d, diagIndex (d.category + ":" + diagIndex)}
         {@const meta = stateMeta[stateOf(d)]}
         {@const lbl = labelFor(d)}
         <div class="card col" style="gap: 10px; border-left: 3px solid var(--border-strong);">
