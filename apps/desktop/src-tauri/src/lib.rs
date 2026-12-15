@@ -116,9 +116,15 @@ fn run_automated_scan(state: State<'_, AppState>) -> AutomatedScanReport {
 }
 
 #[tauri::command]
-fn plan_smart_repairs() -> smart::SmartRepairPlan {
-    let profile = detect_machine_profile();
-    smart::plan_smart_repairs(&profile)
+async fn plan_smart_repairs() -> Result<smart::SmartRepairPlan, String> {
+    // Diagnosing 13 subsystems takes seconds; keep it off the main thread so the
+    // window stays responsive while the plan is built.
+    tokio::task::spawn_blocking(|| {
+        let profile = detect_machine_profile();
+        smart::plan_smart_repairs(&profile)
+    })
+    .await
+    .map_err(|e| format!("Smart repair planning failed: {e}"))
 }
 
 #[tauri::command]

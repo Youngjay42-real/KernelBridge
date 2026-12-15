@@ -287,4 +287,30 @@ mod tests {
             .iter()
             .any(|e| e.contains("Connectivity")));
     }
+
+    /// The UI echoes each candidate back verbatim when the user applies a
+    /// selection, so the IPC payload must survive a full round-trip. A
+    /// serialize-only struct deserializes as an error and the Apply button
+    /// fails with "invalid args" instead of repairing anything.
+    #[test]
+    fn candidate_payload_round_trips_through_serde() {
+        let reports = vec![report(
+            HardwareCategory::Wifi,
+            false,
+            RepairRiskLevel::SensitiveAuthOrKernel,
+            true,
+            true,
+        )];
+        let ranked = build_smart_candidates(&reports);
+        let payload = serde_json::to_string(&ranked).expect("candidates serialize");
+        let echoed: Vec<SmartRepairCandidate> =
+            serde_json::from_str(&payload).expect("candidates deserialize");
+        assert_eq!(echoed.len(), ranked.len());
+        assert_eq!(echoed[0].id, ranked[0].id);
+        assert_eq!(echoed[0].category, ranked[0].category);
+        assert_eq!(echoed[0].subsystem, ranked[0].subsystem);
+        assert_eq!(echoed[0].strategy.id, ranked[0].strategy.id);
+        assert_eq!(echoed[0].strategy.operations.len(), ranked[0].strategy.operations.len());
+        assert_eq!(echoed[0].requires_privilege, ranked[0].requires_privilege);
+    }
 }

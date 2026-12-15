@@ -25,6 +25,12 @@
   let batch = $state<SmartRepairBatchResult | null>(null);
   let progress = $state<RepairProgress | null>(null);
   let applyError = $state("");
+  // In-app confirmation. `window.confirm` is a no-op inside a Tauri webview
+  // (the dialog never renders and the call answers "cancelled"), which silently
+  // swallowed every Apply click, so the consequences are shown here instead.
+  let confirmOpen = $state(false);
+  let confirmWarnings = $state<string[]>([]);
+  let pendingPicks = $state<SmartRepairCandidate[]>([]);
 
   onMount(() => {
     const unlisten = listen<RepairProgress>("repair-progress", (ev) => {
@@ -77,7 +83,8 @@
     return plan.candidates.filter((c) => selected.has(c.id));
   }
 
-  async function applySelected() {
+  function requestApply() {
+    if (applying || confirmOpen) return;
     const picks = selectedCandidates();
     if (picks.length === 0) return;
     const privileged = picks.filter((c) => c.requires_privilege).length;
@@ -87,13 +94,21 @@
     if (privileged) warnings.push(`${privileged} need administrator authorization (Polkit)`);
     if (reboot) warnings.push(`${reboot} require a restart to take full effect`);
     if (connectivity) warnings.push(`${connectivity} may briefly interrupt network connectivity`);
-    const confirmText =
-      `Apply ${picks.length} repair${picks.length === 1 ? "" : "s"}?\n\n` +
-      (warnings.length ? warnings.join("\n") + "\n\n" : "") +
-      "Each repair is backed up, applied, and rolled back independently if it fails.";
+    pendingPicks = picks;
+    confirmWarnings = warnings;
+    confirmOpen = true;
+  }
 
-    if (!window.confirm(confirmText)) return;
+  function cancelApply() {
+    confirmOpen = false;
+    pendingPicks = [];
+    confirmWarnings = [];
+  }
 
+  async function confirmApply() {
+    const picks = pendingPicks;
+    if (picks.length === 0) return;
+    confirmOpen = false;
     applying = true;
     applyError = "";
     batch = null;
@@ -105,6 +120,8 @@
       applyError = String(e);
     } finally {
       applying = false;
+      pendingPicks = [];
+      confirmWarnings = [];
     }
   }
 
@@ -190,13 +207,45 @@
           <div class="row" style="gap: 8px;">
             <button class="btn btn-sm" onclick={selectLowRisk}>Select low-risk, no-restart</button>
             <button class="btn btn-sm" onclick={clearSelection} disabled={selected.size === 0}>Clear</button>
-            <button class="btn btn-primary btn-sm" onclick={applySelected} disabled={selected.size === 0 || applying}>
+            <button class="btn btn-primary btn-sm" onclick={requestApply} disabled={selected.size === 0 || applying || confirmOpen}>
               <Icon name="wrench" size={13} />
               {applying ? "Applying…" : `Apply ${selected.size || ""} selected`}
             </button>
           </div>
         </div>
       </div>
+
+      {#if confirmOpen}
+        <div class="card col" style="gap: 10px; border-left: 3px solid var(--accent);">
+          <div class="row" style="gap: 8px;">
+            <Icon name="alert" size={16} />
+            <strong>Confirm {pendingPicks.length} repair{pendingPicks.length === 1 ? "" : "s"}</strong>
+          </div>
+          {#each pendingPicks as pick (pick.id)}
+            <span class="mono subtext" style="font-size: 11.5px;">
+              · [{pick.subsystem}] {pick.title}
+            </span>
+          {/each}
+          {#if confirmWarnings.length > 0}
+            <div class="col" style="gap: 2px;">
+              {#each confirmWarnings as warning}
+                <span class="subtext">· {warning}</span>
+              {/each}
+            </div>
+          {/if}
+          <span class="subtext">
+            Each repair is backed up first, applied through the privileged helper, and rolled back
+            on its own if it fails. Anything that cannot be verified on the spot will say so.
+          </span>
+          <div class="row" style="gap: 8px;">
+            <button class="btn btn-primary btn-sm" onclick={confirmApply}>
+              <Icon name="wrench" size={13} />
+              Apply {pendingPicks.length} repair{pendingPicks.length === 1 ? "" : "s"}
+            </button>
+            <button class="btn btn-sm" onclick={cancelApply}>Cancel</button>
+          </div>
+        </div>
+      {/if}
 
       {#if applying && progress}
         <div class="card-inset col" style="gap: 4px;">

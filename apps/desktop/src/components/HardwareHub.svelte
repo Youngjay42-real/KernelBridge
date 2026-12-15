@@ -23,6 +23,7 @@
   let actionMsg = $state("");
   let probeMsg = $state("");
   let wifiApplyMsg = $state("");
+  let pendingWifi = $state<RepairStrategy | null>(null);
 
   let {
     focus = null,
@@ -105,14 +106,18 @@
   }
 
   async function applyWifiStrategy(strat: RepairStrategy) {
-    if (
-      strat.risk !== "low" &&
-      !window.confirm(
-        `${strat.title}\n\n${strat.explanation}\n\nApply this backed-up, reversible change?`
-      )
-    ) {
+    // `window.confirm` never renders inside the Tauri webview and answers
+    // "cancelled", so higher-risk strategies open an in-page confirmation
+    // instead of silently doing nothing.
+    if (strat.risk !== "low") {
+      pendingWifi = strat;
       return;
     }
+    await runWifiStrategy(strat);
+  }
+
+  async function runWifiStrategy(strat: RepairStrategy) {
+    pendingWifi = null;
     wifiApplyMsg = "Applying Wi-Fi repair through the privileged helper...";
     try {
       const res = await api.applyRepairStrategy("wifi", strat);
@@ -451,10 +456,30 @@
               <span class="subtext">{strat.explanation}</span>
               <span class="subtext" style="font-size: 11.5px;">Verify: {strat.verification_hint}</span>
             </div>
-            <button class="btn btn-sm" onclick={() => applyWifiStrategy(strat)}>
-              Apply
-            </button>
+            {#if pendingWifi?.id === strat.id}
+              <div class="row" style="gap: 6px;">
+                <button class="btn btn-primary btn-sm" onclick={() => runWifiStrategy(strat)}>
+                  Confirm & apply
+                </button>
+                <button class="btn btn-sm" onclick={() => (pendingWifi = null)}>Cancel</button>
+              </div>
+            {:else}
+              <button class="btn btn-sm" onclick={() => applyWifiStrategy(strat)}>
+                Apply
+              </button>
+            {/if}
           </div>
+          {#if pendingWifi?.id === strat.id}
+            <div class="banner banner-warning">
+              <div class="row">
+                <Icon name="alert" size={16} />
+                <span>
+                  This is a {strat.risk.replace("_", " ")} risk change. It is backed up and reversible,
+                  but it rewrites driver or network configuration and may interrupt connectivity.
+                </span>
+              </div>
+            </div>
+          {/if}
         {/each}
       </div>
     {/if}

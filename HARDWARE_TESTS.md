@@ -56,5 +56,7 @@
 - `cargo test --workspace`: all suites green, including `kb-core` smart-repair ranking + subsystem lock round-trip/conflict/stale-reclaim, `kb-input` remap state machine and the new `virtual_key_emit_reports_unimplemented_instead_of_pretending` test.
 - `cargo check --workspace`: clean.
 - `cd apps/desktop && npm run check`: 0 errors, 0 warnings.
-- `cd apps/desktop && npm run build`: Vite production build succeeds (`index-psGcdIjC.js`, `index-Cfirk6X3.css` at the time of writing).
+- `cd apps/desktop && npm run build`: Vite production build succeeds.
+- **Smart Repair live check (reference HP EliteBook x360 1030 G3, 2026-12-15):** an ignored smoke test (`cargo test -p kernelbridge-desktop live_machine_plan_smoke -- --ignored --nocapture`, since removed in favour of the serde round-trip test) produced a ranked plan of 15 candidates in 1.51 s across the 13 scanned categories, so planning itself works on this hardware.
+- **Smart Repair Apply was broken and is fixed:** the batch apply was gated on `window.confirm()`, which is a no-op inside the Tauri webview, so clicking Apply did nothing and no transaction was ever recorded. Confirmation is now an in-page panel; `plan_smart_repairs` runs in `spawn_blocking`; `candidate_payload_round_trips_through_serde` covers the IPC payload. Applying repairs end-to-end needs one interactive run on the reference laptop and is not yet recorded here.
 - No new physical hardware repairs were performed in this tranche. Privacy-screen toggle, fingerprint enrolment, microphone capture and speaker chime remain verified only as far as recorded above on the HP EliteBook fixture.
