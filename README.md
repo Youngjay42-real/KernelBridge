@@ -114,7 +114,7 @@ The flagship **Special Key Repair Engine** diagnoses the full input path — evd
 - An Ed25519 verifier and bundle format ship in `kb-registry`, but only built-in recipes are loaded today; no signature check is claimed for them
 
 ### 🧠 Smart Repair and the Hardware Laboratory
-Kernel Bridge 2.0 adds one ranked plan across every subsystem the engine can inspect.
+Kernel Bridge 1.0 adds one ranked plan across every subsystem the engine can inspect.
 
 - Candidates ranked by risk → restart requirement → authorization need → connectivity risk, never by a fabricated confidence score
 - Every candidate shows the problem, likely cause, diagnostic evidence, rank basis, side effects and how it will be verified
@@ -246,7 +246,7 @@ cd apps/desktop && npm run check
 
 ## Status and roadmap
 
-The latest published release is **v0.2.0**, which ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection). `main` is now version **2.0.0** and is not published yet — install from the release assets above until the 2.0 packages are built and verified.
+The latest published release is **v0.2.0**, which ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection). `main` is now version **1.0.0** and is not published yet — install from the release assets above until the 1.0 packages are built and verified.
 
 The 2.0 "Hardware Intelligence" tranche is implemented in the repository: Smart Repair ranking and batch execution, subsystem locks, honest verification defaults, the graphite/orange desktop shell, the Smart Repair workspace and the Hardware Laboratory. Release packaging for 2.0 is cut only after the packages are rebuilt and verified against the current frontend hashes.
 

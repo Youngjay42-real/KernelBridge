@@ -52,7 +52,7 @@
   - Live scoping test `live_iwlwifi_repairs_match_the_active_driver` passed: the reference host has the `iwlwifi` module loaded but uses the `rtl8xxxu` USB link, so no Intel-specific strategy is offered.
   - `journalctl -k -b -o cat --since "-6 hours"` was readable on the host and returned zero matching `rtl8xxxu` error lines; `dmesg` remains restricted by `kernel.dmesg_restrict=1`, which is why the feature uses the journal.
 
-## Software Verification — Kernel Bridge 2.0 tranche (2026-12-15)
+## Software Verification — Kernel Bridge 1.0 tranche (2026-12-15)
 - `cargo test --workspace`: all suites green, including `kb-core` smart-repair ranking + subsystem lock round-trip/conflict/stale-reclaim, `kb-input` remap state machine and the new `virtual_key_emit_reports_unimplemented_instead_of_pretending` test.
 - `cargo check --workspace`: clean.
 - `cd apps/desktop && npm run check`: 0 errors, 0 warnings.
