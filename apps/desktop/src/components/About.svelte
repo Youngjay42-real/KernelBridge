@@ -1,9 +1,18 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
 
   const githubUrl = "https://github.com/Youngjay42-real";
   let linkError = $state("");
+  let appVersion = $state("");
+
+  onMount(() => {
+    getVersion()
+      .then((v) => (appVersion = v))
+      .catch(() => (appVersion = ""));
+  });
 
   async function openGithub(event: MouseEvent) {
     event.preventDefault();
@@ -71,7 +80,7 @@
       <p class="subtext">Independent Linux hardware repair tooling made in Zambia.</p>
     </div>
     <dl class="project-facts">
-      <div><dt>Version</dt><dd class="mono">0.1.0</dd></div>
+      <div><dt>Version</dt><dd class="mono">{appVersion ? `v${appVersion}` : "—"}</dd></div>
       <div><dt>License</dt><dd>GPL-3.0</dd></div>
       <div><dt>Desktop</dt><dd>Tauri + Svelte</dd></div>
       <div><dt>Core</dt><dd>Rust</dd></div>

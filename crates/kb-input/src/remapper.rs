@@ -138,6 +138,7 @@ pub fn execute_mapped_action(action_kind: &str, action_value: &str) -> anyhow::R
                     .or_else(|_| std::process::Command::new("wdisplays").spawn())?;
                 Ok("Opened display configuration switcher".to_string())
             }
+            "privacy_screen_toggle" => toggle_privacy_screen(),
             other => anyhow::bail!("Unknown system_action: {other}"),
         },
         "launch_app" => {
@@ -149,11 +150,65 @@ pub fn execute_mapped_action(action_kind: &str, action_value: &str) -> anyhow::R
             std::process::Command::new(bin).args(&args).spawn()?;
             Ok(format!("Launched `{action_value}`"))
         }
-        "restore_key" | "emit_key" => {
-            Ok(format!("Configured virtual uinput key emit for `{action_value}`"))
-        }
+        "restore_key" | "emit_key" => anyhow::bail!(
+            "Virtual key emission is not implemented yet: the rule was stored, but nothing can replay `{action_value}`. Tracked in KNOWN_ISSUES."
+        ),
         other => anyhow::bail!("Unsupported action_kind: {other}"),
     }
+}
+
+/// Toggles the real DRM privacy-screen control. Never fakes the effect with
+/// brightness or gamma changes: if the panel exposes no privacy interface the
+/// action fails loudly instead of pretending the screen is private.
+fn toggle_privacy_screen() -> anyhow::Result<String> {
+    let Some(path) = find_privacy_sw_state() else {
+        anyhow::bail!(
+            "No /sys/class/drm/*/privacy_screen_sw_state interface exists, so this panel has no software-controllable privacy filter."
+        );
+    };
+    let current = fs::read_to_string(&path).unwrap_or_default().trim().to_string();
+    let target = if current == "1" { "0" } else { "1" };
+    if fs::write(&path, target).is_err() {
+        let resp = kb_core::run_privileged_command(&kb_core::PrivilegedCommand::ApplyOperations {
+            transaction_id: format!(
+                "privacy-toggle-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0)
+            ),
+            backup_dir: String::new(),
+            operations: vec![kb_core::RepairOperation::SetSysfsValue {
+                path: path.display().to_string(),
+                value: target.to_string(),
+            }],
+        })?;
+        if !resp.ok {
+            anyhow::bail!("{}", resp.message);
+        }
+    }
+    let now = fs::read_to_string(&path).unwrap_or_default().trim().to_string();
+    if now != target {
+        anyhow::bail!(
+            "Kernel did not accept the privacy screen state change (read back `{now}`, expected `{target}`)."
+        );
+    }
+    Ok(if target == "1" {
+        "Privacy screen enabled (hardware filter active)".to_string()
+    } else {
+        "Privacy screen disabled".to_string()
+    })
+}
+
+fn find_privacy_sw_state() -> Option<PathBuf> {
+    let entries = fs::read_dir("/sys/class/drm").ok()?;
+    for entry in entries.flatten() {
+        let candidate = entry.path().join("privacy_screen_sw_state");
+        if candidate.exists() {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 /// Lightweight in-memory state machine for single, long, and double press classification.
@@ -228,6 +283,13 @@ mod tests {
         let r2 = sample_rule("2", "single_press");
         let conflicts = detect_mapping_conflicts(&[r1, r2]);
         assert_eq!(conflicts.len(), 1);
+    }
+
+    #[test]
+    fn virtual_key_emit_reports_unimplemented_instead_of_pretending() {
+        let err = execute_mapped_action("restore_key", "KEY_CALENDAR")
+            .expect_err("restore_key must not silently claim success");
+        assert!(err.to_string().contains("not implemented"));
     }
 
     #[test]

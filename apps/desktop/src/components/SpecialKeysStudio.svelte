@@ -21,7 +21,7 @@
   }[] = [
     { id: "side_vol_up", label: "Side Volume +", family: "side_volume", defaultKeycode: "KEY_VOLUMEUP", defaultActionKind: "system_action", defaultActionValue: "volume_up" },
     { id: "side_vol_dn", label: "Side Volume −", family: "side_volume", defaultKeycode: "KEY_VOLUMEDOWN", defaultActionKind: "system_action", defaultActionValue: "volume_down" },
-    { id: "f2_privacy", label: "F2 Privacy Screen", family: "privacy_screen", defaultKeycode: "KEY_PRIVACY_SCREEN_TOGGLE", defaultActionKind: "system_action", defaultActionValue: "open_calendar" },
+    { id: "f2_privacy", label: "F2 Privacy Screen", family: "privacy_screen", defaultKeycode: "KEY_PRIVACY_SCREEN_TOGGLE", defaultActionKind: "system_action", defaultActionValue: "privacy_screen_toggle" },
     { id: "f12_cal", label: "F12 Calendar", family: "calendar", defaultKeycode: "KEY_CALENDAR", defaultActionKind: "system_action", defaultActionValue: "open_calendar" },
     { id: "call_answer", label: "Answer Call", family: "answer_call", defaultKeycode: "KEY_PICKUP_PHONE", defaultActionKind: "launch_app", defaultActionValue: "xdg-open tel:" },
     { id: "call_hangup", label: "Hang Up Call", family: "hang_up", defaultKeycode: "KEY_HANGUP_PHONE", defaultActionKind: "system_action", defaultActionValue: "lock_screen" },
@@ -135,7 +135,10 @@
     await api.saveKeyMapping(rec);
     await refreshData();
     const bundle = await api.exportPersistentRemaps(activeProfileId);
-    statusMessage = `Saved rule! Persisted across reboots via systemd and ${bundle.config_path}`;
+    statusMessage =
+      `Rule stored locally in ${bundle.config_path}. ` +
+      `A systemd unit draft was written to ${bundle.systemd_unit_path}, but it is NOT enabled and ` +
+      `the remap daemon is not implemented yet, so this rule does not run automatically yet.`;
   }
 
   async function deleteMapping(id: string) {
@@ -163,7 +166,7 @@
           <h2>Special Keys & Button Studio</h2>
         </div>
         <p class="subtext">
-          Diagnose physical button hardware paths (evdev, ACPI, WMI, kernel drivers) and create reboot-persistent key mappings on Wayland & X11.
+          Diagnose physical button hardware paths (evdev, ACPI, WMI, kernel drivers) and store custom button actions. Verification is manual: nothing runs in the background and no keystrokes are logged.
         </p>
       </div>
 
@@ -360,6 +363,7 @@
                 <option value="open_calendar">Launch Calendar</option>
                 <option value="lock_screen">Lock Screen</option>
                 <option value="switch_display">Switch Display Mode</option>
+                <option value="privacy_screen_toggle">Toggle Hardware Privacy Screen</option>
               </select>
             {:else}
               <input class="input mono" bind:value={formActionValue} placeholder="e.g. gnome-calendar" />
@@ -370,7 +374,7 @@
 
       <div class="row" style="gap: 8px;">
         <button class="btn btn-primary" onclick={saveMapping}>
-          Save & Persist Mapping
+          Save Mapping
         </button>
         <button class="btn" onclick={() => testAction(formActionKind, formActionValue)}>
           Test Action Now
@@ -385,7 +389,13 @@
 
       <!-- Configured Mappings Table -->
       <div class="col" style="gap: 6px; margin-top: 6px;">
-        <span class="subtext" style="font-weight: 600;">ACTIVE REBOOT-PERSISTENT RULES ({mappings.length})</span>
+        <div class="col" style="gap: 2px;">
+          <span class="subtext" style="font-weight: 600;">SAVED RULES ({mappings.length})</span>
+          <span class="subtext" style="font-size: 11px;">
+            Stored in the local database. Automatic replay at login needs the remap daemon, which is
+            not implemented yet — until then use “Test” to run an action on demand.
+          </span>
+        </div>
         {#if mappings.length === 0}
           <div class="card-inset subtext" style="text-align: center; padding: 16px;">
             No custom remappings saved yet. Default hardware behavior is active.

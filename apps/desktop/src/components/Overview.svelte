@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "../lib/api";
-  import type { AutomatedScanReport, HardwareCategory, MachineProfile } from "../lib/types";
+  import type { AutomatedScanReport, DiagnosisReport, HardwareCategory, MachineProfile } from "../lib/types";
   import Icon from "./Icon.svelte";
 
   let {
@@ -64,10 +64,10 @@
     },
     {
       id: "privacy_screen",
-      name: "Privacy Screen & Display",
+      name: "Privacy Screen",
       icon: "shield",
       view: "hardware",
-      description: "Kernel DRM privacy controls, panel capabilities & external displays",
+      description: "Kernel DRM privacy controls and honest capability reporting",
     },
     {
       id: "fingerprint",
@@ -85,23 +85,53 @@
     },
     {
       id: "wifi",
-      name: "Wi-Fi & Bluetooth",
+      name: "Wi-Fi Link Health",
       icon: "wifi",
       view: "hardware",
-      description: "RFKill radio states, driver power saving & BlueZ services",
+      description: "Link quality probing, driver power saving & kernel-regression checks",
     },
     {
       id: "keyboard_backlight",
-      name: "Power & Backlight",
+      name: "Backlight & Power",
       icon: "battery",
       view: "hardware",
-      description: "Keyboard LED brightness, S3 deep sleep & accelerometer sensors",
+      description: "Keyboard LED brightness and suspend (mem_sleep) firmware state",
     },
   ];
 
-  function getIssueForCategory(cat: HardwareCategory) {
-    if (!scanReport) return null;
-    return scanReport.issues.find((i) => i.category === cat);
+  function diagnosticFor(cat: HardwareCategory): DiagnosisReport | undefined {
+    return scanReport?.diagnostics.find((d) => d.category === cat);
+  }
+
+  function componentState(cat: HardwareCategory): {
+    label: string;
+    badge: "badge-ok" | "badge-warn" | "badge-danger" | "";
+  } {
+    if (scanError) return { label: "Scan failed", badge: "badge-danger" };
+    if (!scanReport) return { label: "Not checked yet", badge: "" };
+    const report = diagnosticFor(cat);
+    if (!report) return { label: "Not scanned", badge: "" };
+    if (report.strategies.length > 0) return { label: "Repair available", badge: "badge-warn" };
+    if (report.hardware_gap_explanation) return { label: "Unsupported", badge: "badge-warn" };
+    if (report.healthy) return { label: "Healthy", badge: "badge-ok" };
+    return { label: "Issue detected", badge: "badge-warn" };
+  }
+
+  // Only reports with at least one typed strategy are actionable repairs.
+  // Everything else is either healthy, a hardware limitation, or unverified.
+  function actionableRepairs(): DiagnosisReport[] {
+    if (!scanReport) return [];
+    return scanReport.diagnostics.filter((d) => d.strategies.length > 0);
+  }
+
+  function hardwareGaps(): DiagnosisReport[] {
+    if (!scanReport) return [];
+    return scanReport.diagnostics.filter((d) => d.hardware_gap_explanation);
+  }
+
+  function healthyCount(): number {
+    if (!scanReport) return 0;
+    return scanReport.diagnostics.filter((d) => d.healthy).length;
   }
 </script>
 
@@ -117,21 +147,29 @@
               <Icon name="refresh" size={12} class="spin" />
               Scanning System...
             </span>
-          {:else if scanReport && scanReport.issues.filter((i) => !i.healthy || i.strategies.length > 0).length > 0}
+          {:else if scanError}
+            <span class="badge badge-danger">
+              <Icon name="warn" size={12} />
+              Scan Failed
+            </span>
+          {:else if actionableRepairs().length > 0}
             <span class="badge badge-warn">
               <Icon name="alert" size={12} />
-              {scanReport.issues.filter((i) => !i.healthy || i.strategies.length > 0).length} Repair(s) Available
+              {actionableRepairs().length} Repairable Subsystem{actionableRepairs().length === 1 ? "" : "s"}
             </span>
-          {:else}
+          {:else if scanReport}
             <span class="badge badge-ok">
               <Icon name="check" size={12} />
-              All Subsystems Normal
+              No faults found in {scanReport.diagnostics.length} checked subsystem{scanReport.diagnostics.length === 1 ? "" : "s"}
             </span>
           {/if}
         </div>
         <p class="subtext">
           {#if profile}
             Detected <strong>{profile.manufacturer} {profile.model}</strong> running Linux <strong>{profile.kernel_release}</strong> on {profile.distro_name}.
+            {#if scanReport}
+              {healthyCount()} of {scanReport.diagnostics.length} checked subsystem{scanReport.diagnostics.length === 1 ? "" : "s"} reported healthy.
+            {/if}
           {:else}
             Scanning Linux kernel, drivers, ACPI/WMI interfaces, and sound servers...
           {/if}
@@ -145,10 +183,10 @@
         </button>
         <button
           class="btn btn-primary"
-          onclick={() => onNavigate("assistant")}
+          onclick={() => onNavigate("smart_repair")}
         >
-          <Icon name="wrench" size={14} />
-          Troubleshoot a Problem
+          <Icon name="sparkles" size={14} />
+          Smart Repair
         </button>
       </div>
     </div>
@@ -157,51 +195,64 @@
       <div class="banner banner-danger" style="margin-top: 14px;">
         <div class="row">
           <Icon name="alert" size={18} />
-          <span>Scan failed: {scanError}</span>
+          <span>Scan failed: {scanError} — subsystem states below are unknown, not healthy.</span>
         </div>
       </div>
     {/if}
   </div>
 
-  <!-- Detected Repairable Issues Banner -->
-  {#if scanReport}
-    {@const activeIssues = scanReport.issues.filter((i) => !i.healthy || i.strategies.length > 0)}
-    {#if activeIssues.length > 0}
-      <div class="card" style="border-left: 4px solid var(--accent-warning);">
-        <div class="row-between" style="margin-bottom: 12px;">
-          <div>
-            <h3 style="color: var(--accent-warning-bright);">Hardware Fixes Ready to Apply</h3>
-            <p class="subtext">The following subsystems were diagnosed with verified driver or routing solutions:</p>
-          </div>
-        </div>
-
-        <div class="col" style="gap: 10px;">
-          {#each activeIssues as issue}
-            <div class="card-inset row-between">
-              <div class="col" style="gap: 3px; flex: 1;">
-                <div class="row" style="gap: 8px;">
-                  <strong>{issue.category.replace('_', ' ').toUpperCase()}</strong>
-                  <span class="badge {issue.healthy ? 'badge-ok' : 'badge-warn'}">
-                    {issue.strategies.length} Strategy Available
-                  </span>
-                </div>
-                <div class="subtext">{issue.problem_summary}</div>
-              </div>
-
-              <div class="row" style="gap: 8px;">
-                <button
-                  class="btn btn-primary btn-sm"
-                  onclick={() => onStartTroubleshooting(issue.category)}
-                >
-                  <Icon name="wrench" size={13} />
-                  Repair This
-                </button>
-              </div>
-            </div>
-          {/each}
+  <!-- Actionable repairs: only reports that actually carry typed strategies -->
+  {#if scanReport && actionableRepairs().length > 0}
+    <div class="card" style="border-left: 4px solid var(--accent-warning);">
+      <div class="row-between" style="margin-bottom: 12px;">
+        <div>
+          <h3 style="color: var(--accent-warning-bright);">Repairable Subsystems</h3>
+          <p class="subtext">These diagnostics produced ranked, evidence-backed repair candidates:</p>
         </div>
       </div>
-    {/if}
+
+      <div class="col" style="gap: 10px;">
+        {#each actionableRepairs() as issue}
+          <div class="card-inset row-between">
+            <div class="col" style="gap: 3px; flex: 1;">
+              <div class="row" style="gap: 8px;">
+                <strong>{issue.category.replace('_', ' ').toUpperCase()}</strong>
+                <span class="badge {issue.healthy ? 'badge-ok' : 'badge-warn'}">
+                  {issue.strategies.length} repair candidate{issue.strategies.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              <div class="subtext">{issue.problem_summary}</div>
+            </div>
+
+            <div class="row" style="gap: 8px;">
+              <button
+                class="btn btn-primary btn-sm"
+                onclick={() => onStartTroubleshooting(issue.category)}
+              >
+                <Icon name="wrench" size={13} />
+                Repair This
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <!-- Hardware limitations: honest gaps, not repairs -->
+  {#if scanReport && hardwareGaps().length > 0}
+    <div class="card col" style="gap: 8px; border-left: 4px solid var(--border-strong);">
+      <div class="row" style="gap: 8px;">
+        <Icon name="info" size={16} />
+        <strong>Hardware limitations (software cannot fix these)</strong>
+      </div>
+      {#each hardwareGaps() as gap}
+        <div class="card-inset col" style="gap: 2px;">
+          <span class="mono subtext" style="font-size: 10.5px;">{gap.category.replace(/_/g, " ").toUpperCase()}</span>
+          <span class="subtext">{gap.hardware_gap_explanation}</span>
+        </div>
+      {/each}
+    </div>
   {/if}
 
   <!-- Hardware Component Grid -->
@@ -209,14 +260,13 @@
     <div class="row-between" style="margin-bottom: 12px;">
       <div>
         <h3>Hardware Subsystems</h3>
-        <p class="subtext">Click any component to inspect its drivers, audio pins, and verified repairs.</p>
+        <p class="subtext">Statuses come from the last scan only — absence of a fault report never implies a device was checked.</p>
       </div>
     </div>
 
     <div class="grid-4">
       {#each components as comp}
-        {@const issue = getIssueForCategory(comp.id)}
-        {@const hasQuirk = issue && (!issue.healthy || issue.strategies.length > 0)}
+        {@const state = componentState(comp.id)}
         <div
           class="card card-interactive col"
           style="gap: 12px; justify-content: space-between;"
@@ -231,18 +281,16 @@
                 <Icon name={comp.icon} size={16} />
               </div>
 
-              {#if hasQuirk}
-                <span class="badge badge-warn">
-                  <Icon name="alert" size={10} />
-                  Needs Fix
-                </span>
-              {:else if scanReport}
-                <span class="badge badge-ok">
-                  <Icon name="check" size={10} />
-                  Ready
+              {#if state.badge}
+                <span class="badge {state.badge}">
+                  {#if state.badge === "badge-ok"}<Icon name="check" size={10} />
+                  {:else if state.badge === "badge-danger"}<Icon name="warn" size={10} />
+                  {:else}<Icon name="alert" size={10} />
+                  {/if}
+                  {state.label}
                 </span>
               {:else}
-                <span class="badge">Checking</span>
+                <span class="badge">{state.label}</span>
               {/if}
             </div>
 

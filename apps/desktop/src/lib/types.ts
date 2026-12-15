@@ -85,6 +85,11 @@ export interface RepairStrategy {
   verification_hint: string;
 }
 
+export interface CommunityMatch {
+  category: HardwareCategory;
+  strategy: RepairStrategy;
+}
+
 export interface DiagnosisReport {
   category: HardwareCategory;
   healthy: boolean;
@@ -228,8 +233,82 @@ export interface KernelRegressionFinding {
 
 export interface AutomatedScanReport {
   profile: MachineProfile;
+  /** Every real diagnosis from the scan, healthy or not. */
+  diagnostics: DiagnosisReport[];
+  /** Abnormal/actionable reports only (compatibility field). */
   issues: DiagnosisReport[];
   regressions: KernelRegressionFinding[];
+  smart_candidates: SmartRepairCandidate[];
+  scanned_at: string;
+}
+
+export type Subsystem =
+  | "audio"
+  | "input"
+  | "network"
+  | "bluetooth"
+  | "display"
+  | "biometrics"
+  | "camera"
+  | "power"
+  | "kernel";
+
+export interface SmartRepairCandidate {
+  id: string;
+  category: HardwareCategory;
+  subsystem: Subsystem;
+  title: string;
+  problem: string;
+  likely_cause: string;
+  evidence: string[];
+  strategy: RepairStrategy;
+  rank_basis: string;
+  side_effects: string[];
+  requires_privilege: boolean;
+  requires_restart: boolean;
+  may_interrupt_connectivity: boolean;
+  verification_note: string;
+}
+
+export interface HardwareGapNote {
+  category: HardwareCategory;
+  explanation: string;
+}
+
+export interface MachineSummary {
+  model: string;
+  distro: string;
+  kernel: string;
+  desktop: string;
+}
+
+export interface SmartRepairPlan {
+  candidates: SmartRepairCandidate[];
+  healthy_categories: string[];
+  hardware_gaps: HardwareGapNote[];
+  machine: MachineSummary;
+}
+
+export interface SmartRepairItemResult {
+  candidate_id: string;
+  subsystem: string;
+  strategy_id: string;
+  title: string;
+  applied: boolean;
+  verified: boolean;
+  rolled_back: boolean;
+  requires_reboot: boolean;
+  message: string;
+  transaction_id: string | null;
+  skipped_lock_conflict: boolean;
+}
+
+export interface SmartRepairBatchResult {
+  results: SmartRepairItemResult[];
+  applied_count: number;
+  verified_count: number;
+  failed_count: number;
+  skipped_count: number;
 }
 
 export interface RepairTransactionRecord {
@@ -329,4 +408,11 @@ export interface WifiProbeReport {
   snapshot: WifiHealthSnapshot;
   comparison: WifiHealthComparison;
   details: WifiLinkDetails;
+}
+
+export interface RepairProgressEvent {
+  stage: string;
+  message: string;
+  step_index: number;
+  total_steps: number;
 }

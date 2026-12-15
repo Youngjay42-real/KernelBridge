@@ -5,6 +5,7 @@ import type {
   DiagnosisReport,
   DiscoveryOutcome,
   HardwareCategory,
+  CommunityMatch,
   KernelRegressionFinding,
   KeyMappingConflict,
   KeyMappingRecord,
@@ -16,6 +17,9 @@ import type {
   RepairTransactionRecord,
   RepairTransactionResult,
   SpeakerTestResult,
+  SmartRepairBatchResult,
+  SmartRepairCandidate,
+  SmartRepairPlan,
   SpecialKeyFamily,
   WifiProbeReport,
 } from "./types";
@@ -35,6 +39,9 @@ export const api = {
       discoveredDevice: params.discoveredDevice ?? null,
     }),
   runAutomatedScan: () => invoke<AutomatedScanReport>("run_automated_scan"),
+  planSmartRepairs: () => invoke<SmartRepairPlan>("plan_smart_repairs"),
+  executeSmartRepairs: (selections: SmartRepairCandidate[]) =>
+    invoke<SmartRepairBatchResult>("execute_smart_repairs", { selections }),
   wifiHealthReport: (deep: boolean) =>
     invoke<WifiProbeReport>("wifi_health_report", { deep }),
   applyRepairStrategy: (category: HardwareCategory, strategy: RepairStrategy) =>
@@ -93,7 +100,7 @@ export const api = {
 
   detectRegressions: () => invoke<KernelRegressionFinding[]>("detect_regressions"),
   listCommunityMatches: (category?: HardwareCategory) =>
-    invoke<RepairStrategy[]>("list_community_matches", { category: category ?? null }),
+    invoke<CommunityMatch[]>("list_community_matches", { category: category ?? null }),
   buildCommunityExport: (
     category: HardwareCategory,
     strategyId: string,

@@ -399,13 +399,20 @@
           <div class="row-between">
             <div class="col" style="gap: 4px;">
               <div class="row" style="gap: 8px;">
-                <span class="badge badge-ok">
-                  <Icon name="check" size={12} />
-                  Repair Applied
+                <span class="badge {lastResult.verified ? 'badge-ok' : 'badge-warn'}">
+                  <Icon name={lastResult.verified ? "check" : "alert"} size={12} />
+                  {lastResult.verified ? "Repair Applied & Verified" : "Repair Applied — Not Yet Verified"}
                 </span>
-                <h3 style="color: var(--accent-success-bright);">Your hardware is working again.</h3>
+                <h3 style="color: {lastResult.verified ? 'var(--accent-success-bright)' : 'var(--accent-warning-bright)'};">
+                  {lastResult.verified
+                    ? "The change is in place and its verification passed."
+                    : "The change is in place, but functionality was not automatically verified."}
+                </h3>
               </div>
               <p class="subtext">{lastResult.message}</p>
+              {#if lastResult.verification}
+                <p class="subtext mono" style="font-size: 11.5px;">{lastResult.verification.summary}</p>
+              {/if}
             </div>
 
             <button class="btn btn-danger btn-sm" onclick={undoRepair}>
@@ -477,7 +484,11 @@
 
           {:else}
             <div class="col" style="gap: 6px;">
-              <p class="subtext">Repair has been saved. Changes are permanent and persist across system reboots.</p>
+              <p class="subtext">
+                Configuration saved. Automatic functional verification is not available for this
+                device class, so test the hardware yourself before relying on it.
+                {#if lastResult.requires_reboot}A reboot is required for the change to take full effect.{/if}
+              </p>
             </div>
           {/if}
         </div>

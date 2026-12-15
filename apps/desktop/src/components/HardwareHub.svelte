@@ -3,6 +3,7 @@
   import { api } from "../lib/api";
   import type {
     DiagnosisReport,
+    HardwareCategory,
     PrivacyScreenStatus,
     RepairStrategy,
     WifiProbeReport,
@@ -23,8 +24,18 @@
   let probeMsg = $state("");
   let wifiApplyMsg = $state("");
 
+  let {
+    focus = null,
+  }: {
+    focus?: HardwareCategory | null;
+  } = $props();
+
   onMount(async () => {
     await refreshAll();
+    if (focus) {
+      const target = document.getElementById(`card-${focus}`);
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   });
 
   async function refreshAll() {
@@ -156,7 +167,7 @@
 
   <div class="grid-2">
     <!-- Privacy Screen Card -->
-    <div class="card col" style="gap: 12px;">
+    <div class="card col" id="card-privacy_screen" style="gap: 12px;">
       <div class="row-between">
         <div class="row" style="gap: 8px;">
           <Icon name="shield" size={18} />
@@ -188,14 +199,14 @@
     </div>
 
     <!-- Fingerprint Reader Card -->
-    <div class="card col" style="gap: 12px;">
+    <div class="card col" id="card-fingerprint" style="gap: 12px;">
       <div class="row-between">
         <div class="row" style="gap: 8px;">
           <Icon name="fingerprint" size={18} />
           <strong>Fingerprint Sensor</strong>
         </div>
         <span class="badge {fpDiag?.healthy ? 'badge-ok' : 'badge-warn'}">
-          {fpDiag?.healthy ? 'fprintd Ready' : 'Special Driver Needed'}
+          {fpDiag?.healthy ? 'fprintd available' : 'Driver or service missing'}
         </span>
       </div>
 
@@ -226,14 +237,14 @@
     </div>
 
     <!-- Camera & Facial Auth Card -->
-    <div class="card col" style="gap: 12px;">
+    <div class="card col" id="card-facial_recognition" style="gap: 12px;">
       <div class="row-between">
         <div class="row" style="gap: 8px;">
           <Icon name="camera" size={18} />
           <strong>Webcam & Facial Recognition</strong>
         </div>
         <span class="badge {faceDiag?.healthy ? 'badge-ok' : 'badge-warn'}">
-          {faceDiag?.healthy ? 'IR Stream Verified' : 'Check Sensor'}
+          {faceDiag?.healthy ? 'IR sensor detected' : 'No usable IR sensor'}
         </span>
       </div>
 
@@ -249,14 +260,14 @@
     </div>
 
     <!-- Connectivity (Wi-Fi & Bluetooth) -->
-    <div class="card col" style="gap: 12px;">
+    <div class="card col" id="card-wifi" style="gap: 12px;">
       <div class="row-between">
         <div class="row" style="gap: 8px;">
           <Icon name="wifi" size={18} />
           <strong>Wireless Radios (Wi-Fi & Bluetooth)</strong>
         </div>
         <span class="badge {(wifiDiag?.healthy && btDiag?.healthy) ? 'badge-ok' : 'badge-warn'}">
-          {(wifiDiag?.healthy && btDiag?.healthy) ? 'Unblocked' : 'Needs Check'}
+          {(wifiDiag?.healthy && btDiag?.healthy) ? 'No radio fault detected' : 'Needs check'}
         </span>
       </div>
 

@@ -26,7 +26,8 @@ use kb_input::{
     DiscoveryOutcome, SpecialKeyFamily, SpecialKeyInventory,
 };
 use kb_registry::{
-    build_sanitized_submission, match_community_repairs, SanitizedCommunitySubmission,
+    build_sanitized_submission, match_community_matches, CommunityMatch,
+    SanitizedCommunitySubmission,
 };
 use orchestrator::{
     diagnose_with_registry, execute_repair_transaction, rollback_transaction_by_id,
@@ -382,9 +383,9 @@ fn detect_regressions(state: State<'_, AppState>) -> Vec<KernelRegressionFinding
 }
 
 #[tauri::command]
-fn list_community_matches(category: Option<HardwareCategory>) -> Vec<RepairStrategy> {
+fn list_community_matches(category: Option<HardwareCategory>) -> Vec<CommunityMatch> {
     let profile = detect_machine_profile();
-    match_community_repairs(&profile, category)
+    match_community_matches(&profile, category)
 }
 
 #[tauri::command]

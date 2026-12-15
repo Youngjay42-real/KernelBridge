@@ -12,6 +12,14 @@
   } from "../lib/types";
   import Icon from "./Icon.svelte";
 
+  let {
+    initialTab = "tests",
+    initialCategory = null,
+  }: {
+    initialTab?: "tests" | "mixer";
+    initialCategory?: HardwareCategory | null;
+  } = $props();
+
   let activeTab = $state<"tests" | "mixer">("tests");
   let category = $state<HardwareCategory>("microphone");
 
@@ -26,6 +34,8 @@
   let errorMsg = $state("");
 
   onMount(async () => {
+    activeTab = initialTab;
+    if (initialCategory) category = initialCategory;
     await loadCategory(category);
   });
 

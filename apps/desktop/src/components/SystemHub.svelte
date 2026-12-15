@@ -2,20 +2,37 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import type {
+    CommunityMatch,
+    HardwareCategory,
     KernelRegressionFinding,
-    RepairStrategy,
     RepairTransactionRecord,
   } from "../lib/types";
   import Icon from "./Icon.svelte";
 
+  let {
+    focus = null,
+  }: {
+    focus?: "regressions" | "community" | "history" | "export" | "packages" | null;
+  } = $props();
+
   let regressions = $state<KernelRegressionFinding[]>([]);
-  let communityMatches = $state<RepairStrategy[]>([]);
+  let communityMatches = $state<CommunityMatch[]>([]);
   let history = $state<RepairTransactionRecord[]>([]);
   let sanitizedJson = $state("");
   let feedbackMsg = $state("");
+  let busy = $state("");
+
+  // Exporting a submission claims a repair was verified. The user must assert
+  // that themselves; we never pre-tick it on their behalf.
+  let verifiedLocally = $state(false);
+  let exportCategory = $state<HardwareCategory | null>(null);
+  let exportStrategyId = $state("");
 
   onMount(async () => {
     await refresh();
+    if (focus) {
+      document.getElementById(`sys-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   });
 
   async function refresh() {
@@ -27,33 +44,112 @@
     regressions = regs;
     communityMatches = comm;
     history = hist;
+    syncExportTargets();
   }
 
-  async function applyCommunityFix(s: RepairStrategy) {
+  // Transaction rows persist the category as a plain string; only accept values
+  // that are real categories instead of casting unknown ones.
+  function asCategory(value: string): HardwareCategory | null {
+    const known: HardwareCategory[] = [
+      "special_keys",
+      "microphone",
+      "speakers",
+      "headphones",
+      "privacy_screen",
+      "fingerprint",
+      "facial_recognition",
+      "wifi",
+      "bluetooth",
+      "touchscreen",
+      "touchpad",
+      "keyboard_backlight",
+      "screen_rotation",
+      "tablet_mode",
+      "external_display",
+      "webcam",
+      "power_suspend",
+      "graphics",
+      "usb_dock",
+    ];
+    return known.find((c) => c === value) ?? null;
+  }
+
+  function syncExportTargets() {
+    const categories = new Set<HardwareCategory>();
+    for (const tx of history) {
+      const cat = asCategory(tx.category);
+      if (cat) categories.add(cat);
+    }
+    for (const m of communityMatches) categories.add(m.category);
+    if (!exportCategory || !categories.has(exportCategory)) {
+      exportCategory =
+        asCategory(history[0]?.category ?? "") ?? communityMatches[0]?.category ?? null;
+    }
+    if (!exportStrategyId) {
+      exportStrategyId = history[0]?.strategy_id ?? communityMatches[0]?.strategy.id ?? "";
+    }
+  }
+
+  function exportCandidates() {
+    const out: { id: string; label: string; category: HardwareCategory }[] = [];
+    for (const tx of history) {
+      const cat = asCategory(tx.category);
+      if (!cat) continue;
+      out.push({
+        id: tx.strategy_id,
+        label: `${cat.replace(/_/g, " ")} · ${tx.strategy_title}`,
+        category: cat,
+      });
+    }
+    for (const m of communityMatches) {
+      if (!out.some((o) => o.id === m.strategy.id && o.category === m.category)) {
+        out.push({
+          id: m.strategy.id,
+          label: `${m.category.replace(/_/g, " ")} · ${m.strategy.title}`,
+          category: m.category,
+        });
+      }
+    }
+    return out;
+  }
+
+  async function applyCommunityFix(match: CommunityMatch) {
+    busy = match.strategy.id;
     try {
-      const res = await api.applyRepairStrategy("special_keys", s);
+      const res = await api.applyRepairStrategy(match.category, match.strategy);
       feedbackMsg = res.message;
       await refresh();
     } catch (e) {
       feedbackMsg = String(e);
+    } finally {
+      busy = "";
     }
   }
 
   async function undoTx(txId: string) {
+    busy = txId;
     try {
       feedbackMsg = await api.rollbackRepairTransaction(txId);
       await refresh();
     } catch (e) {
       feedbackMsg = String(e);
+    } finally {
+      busy = "";
     }
   }
 
   async function generateSanitizedExport() {
+    const candidate = exportCandidates().find(
+      (c) => c.id === exportStrategyId && (!exportCategory || c.category === exportCategory)
+    );
+    if (!candidate) return;
     const obj = await api.buildCommunityExport(
-      "special_keys",
-      history[0]?.strategy_id ?? "manual_verified_report",
-      true,
-      "Verified locally on hardware via KernelBridge"
+      candidate.category,
+      candidate.id,
+      verifiedLocally,
+      verifiedLocally
+        ? "Repair applied and manually verified working on this machine"
+        : "Repair applied, functional verification not performed by the reporter"
     );
     sanitizedJson = JSON.stringify(obj, null, 2);
   }
@@ -65,13 +161,14 @@
       <div class="col" style="gap: 4px;">
         <div class="row" style="gap: 8px;">
           <Icon name="history" size={20} />
-          <h2>Community Intelligence, History & Packaging</h2>
+          <h2>History, Community Registry & Packaging</h2>
         </div>
         <p class="subtext">
-          Signed community fixes matched to your hardware, kernel-update regression alerts, transactional rollback log, and Linux distro packages.
+          Kernel-update regression alerts, hardware-matched community repair definitions, the
+          transactional rollback log, and Linux package formats.
         </p>
       </div>
-      <button class="btn btn-sm" onclick={refresh}>
+      <button class="btn btn-sm" onclick={refresh} disabled={Boolean(busy)}>
         <Icon name="refresh" size={12} />
         Refresh
       </button>
@@ -88,7 +185,7 @@
   {/if}
 
   <!-- Kernel Regressions -->
-  <div class="card col" style="gap: 12px;">
+  <div class="card col" id="sys-regressions" style="gap: 12px;">
     <div class="row-between">
       <h3>Kernel Update Regression Checks</h3>
       <span class="badge">{regressions.length} finding(s)</span>
@@ -119,43 +216,50 @@
   </div>
 
   <!-- Community Repair Registry -->
-  <div class="card col" style="gap: 12px;">
+  <div class="card col" id="sys-community" style="gap: 12px;">
     <div class="row-between">
       <div class="col" style="gap: 2px;">
-        <h3>Signed Community Fixes for Your Hardware</h3>
-        <span class="subtext">Declarative, Ed25519-verified repair definitions — zero arbitrary shell scripts.</span>
+        <h3>Community Fixes Matching This Hardware</h3>
+        <span class="subtext">
+          Built-in declarative repair definitions whose hardware criteria match this machine. Every
+          operation is a typed, allow-listed variant — never a shell script. These bundled entries
+          ship inside the binary and are not signature-checked at runtime; signed-bundle loading is
+          a separate, not-yet-wired path.
+        </span>
       </div>
-      <button class="btn btn-sm" onclick={generateSanitizedExport}>
-        Export Sanitized Result
-      </button>
     </div>
 
     {#if communityMatches.length === 0}
-      <div class="card-inset subtext">No additional community entries matched this hardware profile.</div>
+      <div class="card-inset subtext">No built-in community entries matched this hardware profile.</div>
     {:else}
       <div class="col" style="gap: 8px;">
-        {#each communityMatches as m}
+        {#each communityMatches as m (m.category + ":" + m.strategy.id)}
           <div class="card-inset row-between">
             <div class="col" style="gap: 2px; flex: 1; padding-right: 12px;">
-              <strong>{m.title}</strong>
-              <span class="subtext">{m.explanation}</span>
+              <div class="row" style="gap: 6px;">
+                <strong>{m.strategy.title}</strong>
+                <span class="badge mono" style="font-size: 10px;">{m.category.replace(/_/g, " ")}</span>
+                {#if m.strategy.requires_privilege}<span class="badge">authorization</span>{/if}
+                {#if m.strategy.requires_reboot_for_full_effect}<span class="badge">restart</span>{/if}
+              </div>
+              <span class="subtext">{m.strategy.explanation}</span>
             </div>
-            <button class="btn btn-primary btn-sm" onclick={() => applyCommunityFix(m)}>
-              Apply Fix
+            <button
+              class="btn btn-primary btn-sm"
+              onclick={() => applyCommunityFix(m)}
+              disabled={Boolean(busy)}
+            >
+              {busy === m.strategy.id ? "Applying…" : "Apply Fix"}
             </button>
           </div>
         {/each}
       </div>
     {/if}
-
-    {#if sanitizedJson}
-      <pre class="card-inset mono" style="font-size: 11.5px; overflow: auto; margin: 0;">{sanitizedJson}</pre>
-    {/if}
   </div>
 
   <!-- Repair Transaction History & Rollback -->
-  <div class="card col" style="gap: 12px;">
-    <h3>Repair History & One-Click Rollback</h3>
+  <div class="card col" id="sys-history" style="gap: 12px;">
+    <h3>Repair History & Rollback</h3>
     {#if history.length === 0}
       <div class="card-inset subtext">No repairs have been applied yet. Every repair creates an automatic configuration backup.</div>
     {:else}
@@ -169,7 +273,7 @@
               </span>
             </div>
             {#if tx.status !== "rolled_back"}
-              <button class="btn btn-danger btn-sm" onclick={() => undoTx(tx.id)}>
+              <button class="btn btn-danger btn-sm" onclick={() => undoTx(tx.id)} disabled={Boolean(busy)}>
                 <Icon name="undo" size={12} />
                 Undo
               </button>
@@ -182,8 +286,58 @@
     {/if}
   </div>
 
+  <!-- Sanitized submission export -->
+  <div class="card col" id="sys-export" style="gap: 12px;">
+    <div class="col" style="gap: 2px;">
+      <h3>Export a Sanitized Result</h3>
+      <span class="subtext">
+        Produces a privacy-scrubbed report (model, distro, kernel, codec/USB IDs only — no hostname,
+        username, serials, MAC addresses, or raw logs). Nothing leaves this machine until you copy it
+        somewhere yourself.
+      </span>
+    </div>
+
+    {#if exportCandidates().length === 0}
+      <div class="card-inset subtext">
+        Nothing to export yet: apply a repair or match a community entry first.
+      </div>
+    {:else}
+      <div class="row" style="gap: 10px; flex-wrap: wrap; align-items: center;">
+        <select
+          class="input"
+          value={exportStrategyId}
+          onchange={(e) => {
+            exportStrategyId = e.currentTarget.value;
+            const picked = exportCandidates().find((c) => c.id === exportStrategyId);
+            exportCategory = picked?.category ?? exportCategory;
+          }}
+        >
+          {#each exportCandidates() as opt}
+            <option value={opt.id}>{opt.label}</option>
+          {/each}
+        </select>
+        <label class="row" style="gap: 8px; cursor: pointer;">
+          <input type="checkbox" bind:checked={verifiedLocally} />
+          <span class="subtext">I verified this repair works on this machine</span>
+        </label>
+        <button class="btn btn-sm" onclick={generateSanitizedExport}>
+          <Icon name="package" size={12} />
+          Build Report
+        </button>
+      </div>
+      <p class="subtext" style="font-size: 11.5px;">
+        Leaving the box unchecked marks the submission as applied-but-unverified, which is the
+        honest state when only the command or driver reload was observed.
+      </p>
+    {/if}
+
+    {#if sanitizedJson}
+      <pre class="card-inset mono" style="font-size: 11.5px; overflow: auto; margin: 0;">{sanitizedJson}</pre>
+    {/if}
+  </div>
+
   <!-- Multi-Distro Packaging Info -->
-  <div class="card col" style="gap: 12px;">
+  <div class="card col" id="sys-packages" style="gap: 12px;">
     <div class="row-between">
       <div class="row" style="gap: 8px;">
         <Icon name="package" size={18} />

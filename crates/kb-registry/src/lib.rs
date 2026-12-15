@@ -187,10 +187,29 @@ pub fn builtin_community_entries() -> Vec<CommunityRepairEntry> {
     ]
 }
 
+/// A community recipe that matched this machine, carrying the category it
+/// belongs to so callers can execute it against the correct subsystem instead
+/// of guessing one.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommunityMatch {
+    pub category: HardwareCategory,
+    pub strategy: RepairStrategy,
+}
+
 pub fn match_community_repairs(
     profile: &MachineProfile,
     category: Option<HardwareCategory>,
 ) -> Vec<RepairStrategy> {
+    match_community_matches(profile, category)
+        .into_iter()
+        .map(|m| m.strategy)
+        .collect()
+}
+
+pub fn match_community_matches(
+    profile: &MachineProfile,
+    category: Option<HardwareCategory>,
+) -> Vec<CommunityMatch> {
     let entries = builtin_community_entries();
     let mut matched = Vec::new();
     for entry in entries {
@@ -242,16 +261,19 @@ pub fn match_community_repairs(
                 continue;
             }
         }
-        matched.push(RepairStrategy {
-            id: entry.id,
-            title: format!("[Community Verified ×{}] {}", entry.verified_count, entry.title),
-            explanation: entry.explanation,
-            risk: entry.risk,
-            requires_privilege: entry.requires_privilege,
-            requires_reboot_for_full_effect: entry.requires_reboot,
-            source: "community_verified".to_string(),
-            operations: entry.operations,
-            verification_hint: entry.verification_hint,
+        matched.push(CommunityMatch {
+            category: entry.category,
+            strategy: RepairStrategy {
+                id: entry.id,
+                title: format!("[Community Verified ×{}] {}", entry.verified_count, entry.title),
+                explanation: entry.explanation,
+                risk: entry.risk,
+                requires_privilege: entry.requires_privilege,
+                requires_reboot_for_full_effect: entry.requires_reboot,
+                source: "community_verified".to_string(),
+                operations: entry.operations,
+                verification_hint: entry.verification_hint,
+            },
         });
     }
     matched
