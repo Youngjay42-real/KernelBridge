@@ -374,38 +374,87 @@ fn scan_capabilities() -> DetectedCapabilities {
 }
 
 /// Maps logical capability package names to distribution-specific package names.
-pub fn map_package_name(pm: &PackageManager, logical: &str) -> Option<Vec<&'static str>> {
+///
+/// This mapping is the allowlist the privileged helper installs from, so it
+/// stays a closed table plus one tightly validated dynamic form: concrete
+/// Ubuntu NVIDIA driver branches (`nvidia-driver-<digits>`, as recommended by
+/// `ubuntu-drivers`) resolve to themselves on Apt systems only. Anything else
+/// unknown returns `None` and the install fails honestly.
+pub fn map_package_name(pm: &PackageManager, logical: &str) -> Option<Vec<String>> {
+    fn owned(names: &[&str]) -> Option<Vec<String>> {
+        Some(names.iter().map(|s| s.to_string()).collect())
+    }
+
+    if *pm == PackageManager::Apt {
+        if let Some(branch) = logical.strip_prefix("nvidia-driver-") {
+            if !branch.is_empty() && branch.bytes().all(|b| b.is_ascii_digit()) {
+                return Some(vec![logical.to_string()]);
+            }
+        }
+    }
+
     match (pm, logical) {
-        (PackageManager::Apt, "fprintd") => Some(vec!["fprintd", "libpam-fprintd"]),
-        (PackageManager::Dnf, "fprintd") => Some(vec!["fprintd", "fprintd-pam"]),
-        (PackageManager::Pacman, "fprintd") => Some(vec!["fprintd"]),
-        (PackageManager::Zypper, "fprintd") => Some(vec!["fprintd", "fprintd-pam"]),
+        (PackageManager::Apt, "fprintd") => owned(&["fprintd", "libpam-fprintd"]),
+        (PackageManager::Dnf, "fprintd") => owned(&["fprintd", "fprintd-pam"]),
+        (PackageManager::Pacman, "fprintd") => owned(&["fprintd"]),
+        (PackageManager::Zypper, "fprintd") => owned(&["fprintd", "fprintd-pam"]),
 
-        (PackageManager::Apt, "alsa-tools") => Some(vec!["alsa-utils", "alsa-tools"]),
-        (PackageManager::Dnf, "alsa-tools") => Some(vec!["alsa-utils", "alsa-tools"]),
-        (PackageManager::Pacman, "alsa-tools") => Some(vec!["alsa-utils", "alsa-tools"]),
-        (PackageManager::Zypper, "alsa-tools") => Some(vec!["alsa-utils", "alsa-tools"]),
+        (PackageManager::Apt, "alsa-tools") => owned(&["alsa-utils", "alsa-tools"]),
+        (PackageManager::Dnf, "alsa-tools") => owned(&["alsa-utils", "alsa-tools"]),
+        (PackageManager::Pacman, "alsa-tools") => owned(&["alsa-utils", "alsa-tools"]),
+        (PackageManager::Zypper, "alsa-tools") => owned(&["alsa-utils", "alsa-tools"]),
 
-        (PackageManager::Apt, "v4l-utils") => Some(vec!["v4l-utils"]),
-        (PackageManager::Dnf, "v4l-utils") => Some(vec!["v4l-utils"]),
-        (PackageManager::Pacman, "v4l-utils") => Some(vec!["v4l-utils"]),
-        (PackageManager::Zypper, "v4l-utils") => Some(vec!["v4l-utils"]),
+        (PackageManager::Apt, "v4l-utils") => owned(&["v4l-utils"]),
+        (PackageManager::Dnf, "v4l-utils") => owned(&["v4l-utils"]),
+        (PackageManager::Pacman, "v4l-utils") => owned(&["v4l-utils"]),
+        (PackageManager::Zypper, "v4l-utils") => owned(&["v4l-utils"]),
 
-        (PackageManager::Apt, "iio-sensor-proxy") => Some(vec!["iio-sensor-proxy"]),
-        (PackageManager::Dnf, "iio-sensor-proxy") => Some(vec!["iio-sensor-proxy"]),
-        (PackageManager::Pacman, "iio-sensor-proxy") => Some(vec!["iio-sensor-proxy"]),
-        (PackageManager::Zypper, "iio-sensor-proxy") => Some(vec!["iio-sensor-proxy"]),
+        (PackageManager::Apt, "iio-sensor-proxy") => owned(&["iio-sensor-proxy"]),
+        (PackageManager::Dnf, "iio-sensor-proxy") => owned(&["iio-sensor-proxy"]),
+        (PackageManager::Pacman, "iio-sensor-proxy") => owned(&["iio-sensor-proxy"]),
+        (PackageManager::Zypper, "iio-sensor-proxy") => owned(&["iio-sensor-proxy"]),
 
-        (PackageManager::Apt, "linux-firmware") => Some(vec!["linux-firmware"]),
-        (PackageManager::Dnf, "linux-firmware") => Some(vec!["linux-firmware"]),
-        (PackageManager::Pacman, "linux-firmware") => Some(vec!["linux-firmware"]),
-        (PackageManager::Zypper, "linux-firmware") => Some(vec!["kernel-firmware"]),
+        (PackageManager::Apt, "linux-firmware") => owned(&["linux-firmware"]),
+        (PackageManager::Dnf, "linux-firmware") => owned(&["linux-firmware"]),
+        (PackageManager::Pacman, "linux-firmware") => owned(&["linux-firmware"]),
+        (PackageManager::Zypper, "linux-firmware") => owned(&["kernel-firmware"]),
 
-        (PackageManager::Apt, "sof-firmware") => Some(vec!["firmware-sof-signed"]),
-        (PackageManager::Dnf, "sof-firmware") => Some(vec!["alsa-sof-firmware"]),
-        (PackageManager::Pacman, "sof-firmware") => Some(vec!["sof-firmware"]),
-        (PackageManager::Zypper, "sof-firmware") => Some(vec!["sof-firmware"]),
+        (PackageManager::Apt, "sof-firmware") => owned(&["firmware-sof-signed"]),
+        (PackageManager::Dnf, "sof-firmware") => owned(&["alsa-sof-firmware"]),
+        (PackageManager::Pacman, "sof-firmware") => owned(&["sof-firmware"]),
+        (PackageManager::Zypper, "sof-firmware") => owned(&["sof-firmware"]),
+
+        // Proprietary NVIDIA driver. The generic logical name exists for
+        // Debian (metapackage) and Fedora-with-RPM-Fusion (akmod-nvidia);
+        // Ubuntu normally arrives as a concrete `nvidia-driver-<branch>`
+        // from `ubuntu-drivers`, handled above.
+        (PackageManager::Apt, "nvidia-driver") => owned(&["nvidia-driver"]),
+        (PackageManager::Dnf, "nvidia-driver") => owned(&["akmod-nvidia"]),
 
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nvidia_branch_names_resolve_only_as_validated_apt_packages() {
+        assert_eq!(
+            map_package_name(&PackageManager::Apt, "nvidia-driver-580"),
+            Some(vec!["nvidia-driver-580".to_string()])
+        );
+        // Injection-shaped or malformed branch names must not pass through.
+        assert_eq!(map_package_name(&PackageManager::Apt, "nvidia-driver-580;rm -rf /"), None);
+        assert_eq!(map_package_name(&PackageManager::Apt, "nvidia-driver-"), None);
+        assert_eq!(map_package_name(&PackageManager::Apt, "nvidia-driver-x"), None);
+        // Concrete branches are an Apt/Ubuntu concept; other managers do not
+        // get the passthrough.
+        assert_eq!(map_package_name(&PackageManager::Dnf, "nvidia-driver-580"), None);
+        assert_eq!(
+            map_package_name(&PackageManager::Dnf, "nvidia-driver"),
+            Some(vec!["akmod-nvidia".to_string()])
+        );
     }
 }

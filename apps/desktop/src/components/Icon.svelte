@@ -67,6 +67,10 @@
     <path d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0" />
   {:else if name === "bluetooth"}
     <path d="m7 7 10 10-5 5V2l5 5L7 17" />
+  {:else if name === "gpu"}
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <circle cx="8" cy="12" r="2.5" />
+    <path d="M14.5 10h5M14.5 14h5M5 18v3M9 18v3M13 18v3M17 18v3" />
   {:else if name === "battery"}
     <rect width="16" height="10" x="2" y="7" rx="2" ry="2" />
     <line x1="22" x2="22" y1="11" y2="13" />

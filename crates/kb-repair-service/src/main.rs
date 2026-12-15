@@ -246,6 +246,7 @@ fn handle_apply(
                     "bluetooth.service",
                     "fprintd.service",
                     "iio-sensor-proxy.service",
+                    "nvidia-persistenced.service",
                 ];
                 if !allowed_units.contains(&unit.as_str()) {
                     anyhow::bail!("Service `{unit}` is not allowlisted");

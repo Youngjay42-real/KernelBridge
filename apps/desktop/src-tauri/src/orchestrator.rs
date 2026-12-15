@@ -8,8 +8,8 @@ use kb_core::{
     VerificationOutcome,
 };
 use kb_hardware::{
-    diagnose_extended_category, diagnose_facial_recognition, diagnose_fingerprint,
-    diagnose_privacy_screen,
+    diagnose_extended_category, diagnose_facial_recognition, diagnose_fingerprint, diagnose_gpu,
+    diagnose_privacy_screen, verify_gpu_repair,
 };
 use kb_input::desktop_bindings::apply_desktop_shortcut;
 use kb_input::{diagnose_special_keys, verify_special_keys, SpecialKeyFamily};
@@ -36,6 +36,7 @@ pub fn diagnose_with_registry(
         HardwareCategory::Microphone
         | HardwareCategory::Speakers
         | HardwareCategory::Headphones => diagnose_audio_category(profile, category.clone()),
+        HardwareCategory::Graphics => diagnose_gpu(profile),
         HardwareCategory::PrivacyScreen => diagnose_privacy_screen(profile),
         HardwareCategory::Fingerprint => diagnose_fingerprint(profile),
         HardwareCategory::FacialRecognition => diagnose_facial_recognition(profile),
@@ -250,6 +251,7 @@ pub fn execute_repair_transaction(
             | HardwareCategory::Speakers
             | HardwareCategory::Headphones => verify_audio_repair(&category),
             HardwareCategory::Wifi => verify_wifi_repair(&strategy),
+            HardwareCategory::Graphics => verify_gpu_repair(&strategy),
             _ => VerificationOutcome {
                 passed: false,
                 summary: "Operations completed, but no automated functional verification exists for this category. The repair is recorded as applied, not verified.".to_string(),

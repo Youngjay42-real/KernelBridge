@@ -42,7 +42,7 @@
     touchpad: { title: "Touchpad", icon: "overview" },
     external_display: { title: "External Display", icon: "overview" },
     webcam: { title: "Webcam", icon: "camera" },
-    graphics: { title: "Graphics", icon: "overview" },
+    graphics: { title: "Graphics & GPU Driver", icon: "gpu" },
     usb_dock: { title: "USB & Dock", icon: "terminal" },
   };
 

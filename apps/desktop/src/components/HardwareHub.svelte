@@ -14,6 +14,7 @@
   let fpDiag = $state<DiagnosisReport | null>(null);
   let faceDiag = $state<DiagnosisReport | null>(null);
   let wifiDiag = $state<DiagnosisReport | null>(null);
+  let gpuDiag = $state<DiagnosisReport | null>(null);
   let btDiag = $state<DiagnosisReport | null>(null);
   let kbdLeds = $state<[string, number, number][]>([]);
   let wifiProbe = $state<WifiProbeReport | null>(null);
@@ -24,6 +25,8 @@
   let probeMsg = $state("");
   let wifiApplyMsg = $state("");
   let pendingWifi = $state<RepairStrategy | null>(null);
+  let gpuApplyMsg = $state("");
+  let pendingGpu = $state<RepairStrategy | null>(null);
 
   let {
     focus = null,
@@ -40,19 +43,21 @@
   });
 
   async function refreshAll() {
-    const [p, fp, face, wifi, bt, leds] = await Promise.all([
+    const [p, fp, face, wifi, bt, leds, gpu] = await Promise.all([
       api.getPrivacyScreenStatus(),
       api.diagnoseCategory({ category: "fingerprint" }),
       api.diagnoseCategory({ category: "facial_recognition" }),
       api.diagnoseCategory({ category: "wifi" }),
       api.diagnoseCategory({ category: "bluetooth" }),
       api.listKeyboardLeds(),
+      api.diagnoseCategory({ category: "graphics" }),
     ]);
     privacy = p;
     fpDiag = fp;
     faceDiag = face;
     wifiDiag = wifi;
     btDiag = bt;
+    gpuDiag = gpu;
     kbdLeds = leds as [string, number, number][];
   }
 
@@ -128,6 +133,31 @@
     }
   }
 
+  async function applyGpuStrategy(strat: RepairStrategy) {
+    // Same in-page confirmation rule as Wi-Fi: no script dialogs in Tauri.
+    // GPU driver changes are medium/sensitive risk and reboot-gated, so they
+    // always confirm explicitly here.
+    if (strat.risk !== "low") {
+      pendingGpu = strat;
+      return;
+    }
+    await runGpuStrategy(strat);
+  }
+
+  async function runGpuStrategy(strat: RepairStrategy) {
+    pendingGpu = null;
+    gpuApplyMsg = strat.requires_reboot_for_full_effect
+      ? "Applying graphics repair through the privileged helper. This change takes effect after a reboot."
+      : "Applying graphics repair through the privileged helper...";
+    try {
+      const res = await api.applyRepairStrategy("graphics", strat);
+      gpuApplyMsg = res.message;
+      gpuDiag = await api.diagnoseCategory({ category: "graphics" });
+    } catch (e) {
+      gpuApplyMsg = String(e);
+    }
+  }
+
   function verdictBadge(verdict: string) {
     if (verdict === "healthy") return "badge-ok";
     if (verdict === "degraded") return "badge-danger";
@@ -150,7 +180,7 @@
           <h2>Hardware Privacy, Biometrics & Peripherals</h2>
         </div>
         <p class="subtext">
-          Kernel DRM privacy controls, fingerprint driver compatibility, V4L2 camera streams, keyboard lighting, and wireless connectivity for this machine.
+          Kernel DRM privacy controls, fingerprint driver compatibility, V4L2 camera streams, keyboard lighting, wireless connectivity, and GPU driver binding for this machine.
         </p>
       </div>
 
@@ -488,6 +518,105 @@
       <div class="card-inset mono subtext" style="font-size: 11.5px;">
         {wifiApplyMsg}
       </div>
+    {/if}
+  </div>
+
+  <!-- Graphics / GPU Driver -->
+  <div class="card col" id="card-graphics" style="gap: 12px;">
+    <div class="row-between">
+      <div class="row" style="gap: 8px;">
+        <Icon name="gpu" size={18} />
+        <strong>Graphics & GPU Driver</strong>
+      </div>
+      <span class="badge {gpuDiag?.healthy ? 'badge-ok' : 'badge-warn'}">
+        {gpuDiag?.healthy ? 'GPU operational' : 'Needs check'}
+      </span>
+    </div>
+
+    <p class="subtext">
+      Enumerates every display device from the kernel, checks which driver owns it
+      (NVIDIA proprietary vs nouveau, AMD amdgpu vs radeon, Intel i915/xe), and verifies
+      rendering functionally. Driver changes are never live-reloaded — they apply at reboot.
+    </p>
+
+    {#if gpuDiag}
+      <div class="card-inset col" style="gap: 2px;">
+        <strong>{gpuDiag.problem_summary}</strong>
+        <span class="subtext">Likely cause: {gpuDiag.root_cause}</span>
+      </div>
+
+      <div class="col" style="gap: 4px;">
+        {#each gpuDiag.steps as step, stepIndex (step.layer + ":" + stepIndex)}
+          <div class="card-inset col" style="gap: 2px;">
+            <div class="row-between">
+              <strong style="font-size: 12.5px;">{step.layer}</strong>
+              <span class="badge {step.status === 'ok' ? 'badge-ok' : step.status === 'failed' ? 'badge-danger' : 'badge-warn'}">
+                {step.status}
+              </span>
+            </div>
+            <span style="font-size: 12.5px;">{step.summary}</span>
+            <span class="mono subtext" style="font-size: 11px;">{step.evidence}</span>
+          </div>
+        {/each}
+      </div>
+
+      {#if gpuDiag.hardware_gap_explanation}
+        <div class="banner banner-warning">
+          <div class="row">
+            <Icon name="alert" size={16} />
+            <span>{gpuDiag.hardware_gap_explanation}</span>
+          </div>
+        </div>
+      {/if}
+
+      {#if gpuDiag.strategies.length > 0}
+        <div class="col" style="gap: 8px;">
+          <strong>Available GPU repairs</strong>
+          {#each gpuDiag.strategies as strat}
+            <div class="card-inset row-between">
+              <div class="col" style="gap: 2px;">
+                <span><strong>{strat.title}</strong></span>
+                <span class="subtext">{strat.explanation}</span>
+                <span class="subtext" style="font-size: 11.5px;">Verify: {strat.verification_hint}</span>
+              </div>
+              {#if pendingGpu?.id === strat.id}
+                <div class="row" style="gap: 6px;">
+                  <button class="btn btn-primary btn-sm" onclick={() => runGpuStrategy(strat)}>
+                    Confirm & apply
+                  </button>
+                  <button class="btn btn-sm" onclick={() => (pendingGpu = null)}>Cancel</button>
+                </div>
+              {:else}
+                <button class="btn btn-sm" onclick={() => applyGpuStrategy(strat)}>
+                  Apply
+                </button>
+              {/if}
+            </div>
+            {#if pendingGpu?.id === strat.id}
+              <div class="banner banner-warning">
+                <div class="row">
+                  <Icon name="alert" size={16} />
+                  <span>
+                    This is a {strat.risk.replace("_", " ")} risk change.
+                    {#if strat.requires_reboot_for_full_effect}
+                      It takes effect after a reboot — close your work first.
+                    {/if}
+                    It is backed up and reversible from Recovery Center.
+                  </span>
+                </div>
+              </div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+
+      {#if gpuApplyMsg}
+        <div class="card-inset mono subtext" style="font-size: 11.5px;">
+          {gpuApplyMsg}
+        </div>
+      {/if}
+    {:else}
+      <div class="card-inset subtext">Inspecting graphics devices…</div>
     {/if}
   </div>
 

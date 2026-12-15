@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
-pub const SCAN_CATEGORIES: [HardwareCategory; 13] = [
+pub const SCAN_CATEGORIES: [HardwareCategory; 14] = [
     HardwareCategory::SpecialKeys,
     HardwareCategory::Microphone,
     HardwareCategory::Speakers,
@@ -26,6 +26,7 @@ pub const SCAN_CATEGORIES: [HardwareCategory; 13] = [
     HardwareCategory::PowerSuspend,
     HardwareCategory::ScreenRotation,
     HardwareCategory::TabletMode,
+    HardwareCategory::Graphics,
 ];
 
 pub fn collect_all_diagnoses(profile: &MachineProfile) -> Vec<DiagnosisReport> {

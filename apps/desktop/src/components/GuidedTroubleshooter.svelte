@@ -71,6 +71,12 @@
       subtitle: "RFKill soft/hard radio blocks, NetworkManager, driver power saving",
     },
     {
+      id: "graphics",
+      title: "Graphics / GPU Driver Not Working",
+      icon: "gpu",
+      subtitle: "NVIDIA nouveau vs proprietary driver, AMD amdgpu firmware, hybrid PRIME laptops",
+    },
+    {
       id: "power_suspend",
       title: "Battery Drain During Sleep / Suspend",
       icon: "battery",
