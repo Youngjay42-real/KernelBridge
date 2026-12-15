@@ -77,9 +77,9 @@ The flagship **Special Key Repair Engine** diagnoses the full input path — evd
 
 - Side volume rockers, F-key rows, calendar/call controls, privacy-screen keys, mic mute, brightness, and media buttons
 - Live physical-button capture through `/dev/input/event*`, directly or via the Polkit-gated repair daemon
-- Reboot-persistent remapping: `single_press`, `long_press`, `double_press`, and `chord`
+- Remap rules with `single_press`, `long_press`, `double_press`, and `chord` triggers (stored locally; automatic replay at login needs the queued `--remap-daemon`)
 - Desktop shortcut adapters for **Hyprland, Sway, GNOME, and X11**
-- udev `hwdb` scancode rules and a `systemd --user` remap service
+- udev `hwdb` scancode rules and a `systemd --user` unit draft, written but deliberately not enabled until the daemon exists
 - Conflict detection and SQLite-backed profiles
 
 ### 🔊 Audio repair and mixer
@@ -107,10 +107,21 @@ The flagship **Special Key Repair Engine** diagnoses the full input path — evd
 - Every modprobe change is backed up, Polkit-gated, and verified on disk before a reboot is requested
 
 ### 🌐 Community repair intelligence
-- Declarative, **Ed25519-signed** repair bundles
-- Hardware matching by manufacturer, model, codec, USB ID, or kernel interface
-- Sanitized compatibility export so a verified fix can help the next laptop
+- Declarative repair definitions whose operations are typed and allow-listed — never shell scripts
+- Hardware matching by manufacturer, model, codec, USB ID, distro, or minimum kernel
+- Sanitized compatibility export so a fix can help the next laptop, with verification asserted by you rather than pre-ticked
 - Model-specific recipes never leak onto unrelated machines
+- An Ed25519 verifier and bundle format ship in `kb-registry`, but only built-in recipes are loaded today; no signature check is claimed for them
+
+### 🧠 Smart Repair and the Hardware Laboratory
+Kernel Bridge 2.0 adds one ranked plan across every subsystem the engine can inspect.
+
+- Candidates ranked by risk → restart requirement → authorization need → connectivity risk, never by a fabricated confidence score
+- Every candidate shows the problem, likely cause, diagnostic evidence, rank basis, side effects and how it will be verified
+- Batch apply runs through the same transactional, Polkit-gated path as guided repair: backed up, applied, verified, rolled back per item
+- A per-subsystem lock prevents two repairs from mutating the same device at once; a busy subsystem is skipped, not half-applied
+- Results distinguish applied-and-verified, applied-with-restart-pending, applied-but-unverified, failed-and-rolled-back, and skipped
+- The Hardware Laboratory exposes every real diagnostic layer, including detection, driver/service state and functional checks, and separates hardware limitations from repairable faults
 
 ---
 
@@ -237,6 +248,8 @@ cd apps/desktop && npm run check
 
 KernelBridge v0.2.0 ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection).
 
+The 2.0 "Hardware Intelligence" tranche is implemented in the repository: Smart Repair ranking and batch execution, subsystem locks, honest verification defaults, the graphite/orange desktop shell, the Smart Repair workspace and the Hardware Laboratory. Release packaging for 2.0 is cut only after the packages are rebuilt and verified against the current frontend hashes.
+
 Still in progress:
 
 - A standalone `--remap-daemon` runtime for low-level long-press / double-press / chord interception outside desktop shortcut systems
@@ -244,6 +257,7 @@ Still in progress:
 - HDA pin-retasking patch generation for Conexant/Realtek phantom jacks
 - A remote signed registry index with local caching
 - More laptop recipes and physical hardware test reports
+- Refreshed 2.0 screenshots (the current images show the 0.2.0 green theme; GNOME denies unattended capture, so they need an interactive pass)
 
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the full slice-by-slice plan and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for current limitations.
 

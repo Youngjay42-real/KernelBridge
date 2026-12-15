@@ -6,8 +6,8 @@
    - Upstream `libfprint` / `fprintd` does not support `138a:00ab` out of the box. Requires `open-fprintd` + `python-validity` with TLS pairing. KernelBridge accurately reports this gap rather than falsely claiming `fprintd` suffices.
 3. **HP Sure View Privacy Screen (`privacy_screen_sw_state`):**
    - Kernel `7.0.0-44-generic` on HP EliteBook x360 1030 G3 does not expose a DRM `privacy_screen_sw_state` sysfs attribute on `card1-eDP-1`. Software toggle is disabled when absent rather than faking backlight dimming.
-4. **`--remap-daemon` Runtime Loop:**
-   - `export_remap_rules_and_service()` writes `remap-rules.json` and `kernelbridge-remap.service`, and `RemapDaemonRunner` implements the single/long/double-press state machine, while the standalone `uinput` background event-loop binary entrypoint (`--remap-daemon` CLI arg handling in `apps/desktop/src-tauri` or a dedicated `kb-remapd` binary) is queued for immediate follow-up in `HANDOFF.md`.
+4. **`--remap-daemon` Runtime Loop (still open, UI now says so):**
+   - `export_remap_rules_and_service()` writes `remap-rules.json` and a `kernelbridge-remap.service` draft, but the unit is not enabled and the `--remap-daemon` entrypoint does not exist, so saved rules never replay automatically. The Special Keys Studio now states this explicitly and offers on-demand `Test` only. `restore_key`/`emit_key` actions return an error instead of pretending to emit a virtual key.
 5. **Pre-existing Remappers on Reference Host:**
    - Reference host has `keyd` and `input-remapper` virtual devices active (`event16`, `event24`, `event25`). Any live button testing on this host should note those virtual devices in `/proc/bus/input/devices`.
 6. **Automated Desktop Screenshot Access:**
@@ -19,3 +19,9 @@
    - The probe prefers `iw`, `ethtool`, `ip`, and `ping` (iputils). Without `ethtool`, the driver is read from the sysfs driver symlink and firmware version stays unknown; without a default gateway, the ICMP latency/loss step is skipped and reported as “not measured” rather than guessed.
 9. **Kernel Log Access Is Not Guaranteed:**
    - With `kernel.dmesg_restrict=1`, `dmesg` is unavailable; KernelBridge reads `journalctl -k` instead. If the user cannot read the journal, the UI states that driver-error evidence is absent, not that the driver log is clean.
+10. **Community recipes are compiled in, not signature-checked at runtime:**
+    - `match_community_matches()` reads the built-in entry list. The Ed25519 verifier and `SignedRegistryBundle` type exist, but no signed bundle is loaded or enforced for these entries. The UI labels them as built-in and explicitly says signature verification is not wired yet.
+11. **Custom title bar with in-app window controls is deferred:**
+    - The 2.0 shell renders product name, workspace, version and actions in an in-app top bar, but the window still uses native decorations. Switching to `decorations: false` requires Tauri `core:window:allow-start-dragging/minimize/toggle-maximize/close` capabilities and an interactive test to guarantee the window can always be closed; shipping it untested would risk an unclosable window.
+12. **No engines for touchscreen, touchpad, external display, webcam, graphics and USB dock:**
+    - These categories exist in the type enum but have no diagnostic or repair implementation, so they get no page and no claim. `HardwareLaboratory` intentionally lists only the 13 categories the scan actually produces.

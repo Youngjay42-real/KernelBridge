@@ -1,6 +1,6 @@
 # PROJECT_STATE.md
 
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-15
 **Developer:** YoungTechsperts
 
 ## Current Phase & Status
@@ -14,6 +14,16 @@
 - **Privileged Repair Service (`kb-repair-service`):** Implemented `kernelbridge-repaird` with path/module/sysfs/package allowlists, automatic transaction backups, atomic rollback, and Polkit policy.
 - **Desktop UI Redesign (`apps/desktop`):** Redesigned into a restrained Linux workstation layout with a high-contrast dark theme, persistent light/dark preference, simplified repair-first navigation, SVG icon library (`Icon.svelte`), and a dedicated `About.svelte` page for the YoungTechsperts mission and Youngjay42-real GitHub profile. The GitHub action uses Tauri's scoped opener permission rather than navigating the repair webview.
 - **Multi-Distro Packaging (`scripts/build-packages.sh` & `tauri.conf.json`):** Configured and built Debian (`.deb`), Fedora (`.rpm`), and universal Linux (`.AppImage`) bundles with `kernelbridge-repaird` and Polkit policy included, plus `ID_LIKE` distro detection and `dnf5` support.
+
+## Kernel Bridge 2.0 — The Hardware Intelligence Update (in progress, 2026-12-15)
+- **Smart Repair engine (`kb-core/smart_repair.rs`, `smart.rs`):** Ranks every actionable diagnosis from all 13 scanned categories into one plan ordered by risk, restart requirement, privilege need and connectivity risk. Each candidate carries problem, likely cause, evidence lines, rank basis, side effects and a verification note. No confidence percentages are produced or shown.
+- **Single execution path:** Smart Repair executes through the same `execute_repair_transaction` used by Guided Repair. Every item is backed up, applied, verified and rolled back independently; `verified` is only true when a real read-back or functional check passed.
+- **Subsystem locks (`kb-core/db.rs`):** `repair_locks` table keyed by subsystem, with stale-lock reclaim for dead PIDs, so two repairs cannot mutate the same subsystem at once. A locked candidate is reported as skipped, never partially applied.
+- **Honest verification defaults:** unverifiable categories now return `passed: false`; reboot-required strategies report "applied, not verified"; `SetSysfsValue` is verified by read-back.
+- **Desktop shell 2.0 (`apps/desktop`):** Graphite/orange palette (`#131518` chrome, `#F3A45C` accent, 4–8px radii), collapsible Workspace / Hardware / Intelligence / System navigation, machine card, version chip, and a status bar that only states what is true (runs as user, Polkit on demand, SQLite registry).
+- **Smart Repair workspace:** Ranked candidate list with per-candidate evidence, low-risk selection, confirmation that enumerates authorization/restart/connectivity consequences, live progress events, and per-item results distinguishing applied+verified, applied+restart-required, applied-not-verified, failed+rolled-back and skipped.
+- **Hardware Laboratory:** Every real diagnostic with its individual layers (detection, driver/service, functional checks), repair options and hardware gaps, filterable by state and searchable by layer, symptom or evidence.
+- **Honesty sweep:** Removed "your hardware is working again" style claims; Overview no longer implies all subsystems are healthy when a scan is missing or failed; SystemHub no longer hardcodes `special_keys` for community entries or claims Ed25519 verification for bundled recipes; Special Keys Studio no longer claims reboot persistence; the F2 preset toggles the real privacy screen instead of opening a calendar; virtual key emit fails loudly instead of claiming success.
 
 ## Latest Verification (2026-12-12)
 - **v0.1.1 packaging correction:** Rebuilt all three Linux bundles from the current source after the v0.1.0 release was found to embed stale frontend assets (`index-BJ0mKtgI.css` instead of the current `index-cVomMSt9.css`). `scripts/verify-release-assets.sh` now extracts each `.deb`, `.rpm`, and `.AppImage` and asserts that all embed `index-DmfAzNar.js` / `index-cVomMSt9.css` before publishing.

@@ -14,6 +14,12 @@
 - `v0.1.0` packages were published from bundle artifacts built at 08:26, before the green UI was finalized at 18:13. The installed app showed the old blue interface (`index-BJ0mKtgI.css`), while the repository and screenshots showed the correct UI (`index-cVomMSt9.css`).
 - `v0.1.1` was rebuilt from current source with `./scripts/build-packages.sh`. Before publishing any future release, verify the embedded frontend hashes inside the `.deb`, `.rpm`, and `.AppImage` match `apps/desktop/dist/index.html`, and never upload an existing `target/release/bundle/` artifact without rebuilding it.
 
+## Kernel Bridge 2.0 Tranche (2026-12-15)
+- Backend: `kb-core/smart_repair.rs` (ranking + evidence/rank-basis text), `kb-core/db.rs` subsystem locks with stale-PID reclaim, `apps/desktop/src-tauri/src/smart.rs` (`plan_smart_repairs`, `execute_smart_repairs`), expanded `AutomatedScanReport` (`diagnostics`, `smart_candidates`, `scanned_at`), honest verification defaults in `orchestrator.rs`.
+- Frontend: graphite/orange token set in `app.css`; new `App.svelte` shell; `SmartRepair.svelte`; `HardwareLaboratory.svelte`; focused `initialTab`/`initialCategory` props on `AudioWorkshop.svelte`, `focus` on `HardwareHub.svelte` and `SystemHub.svelte`; honesty fixes across `Overview`, `GuidedTroubleshooter`, `SystemHub`, `SpecialKeysStudio`, `About`.
+- Typed API surface: `SmartRepairCandidate`, `SmartRepairPlan`, `SmartRepairBatchResult`, `SmartRepairItemResult`, `Subsystem`, `CommunityMatch`, `RepairProgressEvent` in `types.ts`, with `planSmartRepairs` / `executeSmartRepairs` in `api.ts`.
+- Not done yet: signed-bundle loading and enforcement, `--remap-daemon`, custom window controls, live physical re-test of the new Smart Repair batch on the reference laptop, and the 2.0.0 version bump + package rebuild.
+
 ## Next Immediate Steps for Continuing Agent
 1. Install `kernelbridge-repaird` (`target/release/kernelbridge-repaird`) to `/usr/lib/kernelbridge/kernelbridge-repaird` and `packaging/polkit/org.youngtechsperts.kernelbridge.policy` to `/usr/share/polkit-1/actions/` on test machines when testing privileged Polkit repairs.
 2. Add the `--remap-daemon <config_path>` binary entrypoint (using `evdev::uinput::VirtualDeviceBuilder` + `RemapDaemonRunner`) so `kernelbridge-remap.service` runs long-press / double-press / chord interception in the background across Wayland & X11.
