@@ -11,9 +11,11 @@
   let {
     initialCategory = null,
     onNavigate,
+    onReview,
   }: {
     initialCategory?: HardwareCategory | null;
     onNavigate: (view: string) => void;
+    onReview?: (category: HardwareCategory) => void;
   } = $props();
 
   let report = $state<AutomatedScanReport | null>(null);
@@ -83,6 +85,13 @@
 
   function labelFor(d: DiagnosisReport) {
     return labels[d.category] ?? { title: d.category.replace(/_/g, " "), icon: "overview" };
+  }
+
+  /// "Review in Smart Repair" must land on that subsystem's candidates, not on
+  /// an undifferentiated plan, otherwise the click looks like it did nothing.
+  function reviewInSmartRepair(category: HardwareCategory) {
+    if (onReview) onReview(category);
+    else onNavigate("smart_repair");
   }
 
   function visible(): DiagnosisReport[] {
@@ -266,7 +275,7 @@
 
           {#if d.strategies.length > 0}
             <div class="row" style="justify-content: flex-end;">
-              <button class="btn btn-sm" onclick={() => onNavigate("smart_repair")}>
+              <button class="btn btn-sm" onclick={() => reviewInSmartRepair(d.category)}>
                 <Icon name="sparkles" size={12} />
                 Review in Smart Repair
               </button>

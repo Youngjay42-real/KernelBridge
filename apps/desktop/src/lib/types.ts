@@ -289,6 +289,23 @@ export interface SmartRepairPlan {
   machine: MachineSummary;
 }
 
+/** Emitted while the 13 subsystems are inspected, one event per category. */
+export interface SmartPlanProgress {
+  step_index: number;
+  total_steps: number;
+  category: string;
+  message: string;
+}
+
+/** Emitted before and after each selected repair in a batch. */
+export interface SmartBatchProgress {
+  step_index: number;
+  total_steps: number;
+  title: string;
+  subsystem: string;
+  message: string;
+}
+
 export interface SmartRepairItemResult {
   candidate_id: string;
   subsystem: string;

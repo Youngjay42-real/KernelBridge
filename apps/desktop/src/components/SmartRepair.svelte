@@ -4,7 +4,10 @@
   import Icon from "./Icon.svelte";
   import { api } from "../lib/api";
   import type {
+    HardwareCategory,
     RepairProgressEvent,
+    SmartBatchProgress,
+    SmartPlanProgress,
     SmartRepairBatchResult,
     SmartRepairCandidate,
     SmartRepairPlan,
@@ -17,7 +20,18 @@
     total_steps: number;
   }
 
+  let {
+    initialCategory = null,
+  }: {
+    initialCategory?: HardwareCategory | null;
+  } = $props();
+
   let plan = $state<SmartRepairPlan | null>(null);
+  // Set when the user arrives from a Hardware Laboratory card ("Review in Smart
+  // Repair") so the plan opens on that subsystem instead of the whole machine.
+  // `undefined` means "follow the prop"; `null` means "the user cleared it".
+  let focusOverride = $state<HardwareCategory | null | undefined>(undefined);
+  let focusCategory = $derived(focusOverride === undefined ? initialCategory : focusOverride);
   let loading = $state(true);
   let loadError = $state("");
   let selected = $state<Set<string>>(new Set());
@@ -31,22 +45,84 @@
   let confirmOpen = $state(false);
   let confirmWarnings = $state<string[]>([]);
   let pendingPicks = $state<SmartRepairCandidate[]>([]);
+  // Stage-by-stage feedback. Planning emits one event per inspected subsystem,
+  // applying emits one before and one after each selected repair.
+  let planProgress = $state<SmartPlanProgress | null>(null);
+  let batchProgress = $state<SmartBatchProgress | null>(null);
+
+  let planPct = $derived(
+    planProgress && planProgress.total_steps > 0
+      ? Math.round((planProgress.step_index / planProgress.total_steps) * 100)
+      : 0
+  );
+  let batchPct = $derived(
+    batchProgress && batchProgress.total_steps > 0
+      ? Math.round(
+          (Math.min(batchProgress.step_index, batchProgress.total_steps) /
+            batchProgress.total_steps) *
+            100
+        )
+      : 0
+  );
+  let stepPct = $derived(
+    progress && progress.total_steps > 0
+      ? Math.round((progress.step_index / progress.total_steps) * 100)
+      : 0
+  );
+  let visibleCandidates = $derived(
+    plan
+      ? focusCategory
+        ? plan.candidates.filter((c) => c.category === focusCategory)
+        : plan.candidates
+      : []
+  );
 
   onMount(() => {
-    const unlisten = listen<RepairProgress>("repair-progress", (ev) => {
+    const unlistenProgress = listen<RepairProgress>("repair-progress", (ev) => {
       progress = ev.payload;
+    });
+    const unlistenPlan = listen<SmartPlanProgress>("smart-plan-progress", (ev) => {
+      planProgress = ev.payload;
+    });
+    const unlistenBatch = listen<SmartBatchProgress>("smart-batch-progress", (ev) => {
+      batchProgress = ev.payload;
     });
     void refreshPlan();
     return () => {
-      unlisten.then((u) => u());
+      unlistenProgress.then((u) => u());
+      unlistenPlan.then((u) => u());
+      unlistenBatch.then((u) => u());
     };
   });
+
+  function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(message)), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
+  }
 
   async function refreshPlan() {
     loading = true;
     loadError = "";
+    planProgress = null;
     try {
-      plan = await api.planSmartRepairs();
+      // A hung backend must surface as an error, not as a permanent "inspecting…"
+      // card that looks like the click did nothing.
+      plan = await withTimeout(
+        api.planSmartRepairs(),
+        60000,
+        "Planning took longer than 60 s and was abandoned. Press Rebuild Plan to retry."
+      );
       selected = new Set();
     } catch (e) {
       loadError = String(e);
@@ -68,7 +144,7 @@
   function selectLowRisk() {
     if (!plan) return;
     selected = new Set(
-      plan.candidates
+      visibleCandidates
         .filter((c) => c.strategy.risk === "low" && !c.requires_restart)
         .map((c) => c.id)
     );
@@ -113,6 +189,7 @@
     applyError = "";
     batch = null;
     progress = null;
+    batchProgress = null;
     try {
       batch = await api.executeSmartRepairs(picks);
       await refreshPlan();
@@ -172,7 +249,24 @@
 
   {#if loading}
     <div class="card col" style="gap: 8px;">
-      <span class="subtext">Diagnosing every subsystem and ranking repair candidates…</span>
+      <div class="progress-meta">
+        <span class="progress-stage">
+          <span class="stage-dot"></span>
+          <span class="subtext">
+            {planProgress ? planProgress.message : "Starting subsystem diagnosis…"}
+          </span>
+        </span>
+        {#if planProgress}
+          <span class="mono subtext">{planProgress.step_index}/{planProgress.total_steps}</span>
+        {/if}
+      </div>
+      <div class="progress-track" class:is-indeterminate={!planProgress}>
+        <div class="progress-fill" style={planProgress ? `width: ${planPct}%` : ""}></div>
+      </div>
+      <span class="subtext" style="font-size: 11.5px;">
+        Inspecting 13 subsystems, then ranking every candidate by risk, restart and connectivity
+        impact.
+      </span>
     </div>
   {:else if loadError}
     <div class="banner banner-danger">
@@ -185,6 +279,16 @@
     <div class="card-inset mono subtext" style="font-size: 11.5px;">
       {plan.machine.model} · {plan.machine.distro} · kernel {plan.machine.kernel} · {plan.machine.desktop}
     </div>
+
+    {#if focusCategory}
+      <div class="card-inset row-between">
+        <span class="subtext">
+          Focused on <strong>{focusCategory.replace(/_/g, " ")}</strong> — {visibleCandidates.length} of
+          {plan.candidates.length} candidate{plan.candidates.length === 1 ? "" : "s"} on this machine
+        </span>
+        <button class="btn btn-sm" onclick={() => (focusOverride = null)}>Show all candidates</button>
+      </div>
+    {/if}
 
     {#if plan.candidates.length === 0}
       <div class="card col" style="gap: 8px;">
@@ -203,7 +307,11 @@
     {:else}
       <div class="card">
         <div class="row-between">
-          <strong>{plan.candidates.length} repair candidate{plan.candidates.length === 1 ? "" : "s"}, ranked safest first</strong>
+          <strong>
+            {visibleCandidates.length} repair candidate{visibleCandidates.length === 1 ? "" : "s"}{focusCategory
+              ? ` for ${focusCategory.replace(/_/g, " ")}`
+              : ""}, ranked safest first
+          </strong>
           <div class="row" style="gap: 8px;">
             <button class="btn btn-sm" onclick={selectLowRisk}>Select low-risk, no-restart</button>
             <button class="btn btn-sm" onclick={clearSelection} disabled={selected.size === 0}>Clear</button>
@@ -247,18 +355,35 @@
         </div>
       {/if}
 
-      {#if applying && progress}
-        <div class="card-inset col" style="gap: 4px;">
-          <div class="row-between">
-            <span class="subtext">{progress.message}</span>
-            <span class="mono subtext">{progress.step_index}/{progress.total_steps}</span>
+      {#if applying}
+        <div class="card col" style="gap: 8px;">
+          <div class="progress-meta">
+            <span class="progress-stage">
+              <span class="stage-dot"></span>
+              <span class="subtext">
+                {batchProgress ? batchProgress.message : "Preparing the repair batch…"}
+              </span>
+            </span>
+            {#if batchProgress}
+              <span class="mono subtext">
+                {Math.min(batchProgress.step_index, batchProgress.total_steps)}/{batchProgress.total_steps}
+              </span>
+            {/if}
           </div>
-          <div class="vu-meter-bar">
-            <div
-              class="vu-meter-fill"
-              style="width: {progress.total_steps > 0 ? Math.round((progress.step_index / progress.total_steps) * 100) : 0}%"
-            ></div>
+          <div class="progress-track" class:is-indeterminate={!batchProgress}>
+            <div class="progress-fill" style={batchProgress ? `width: ${batchPct}%` : ""}></div>
           </div>
+          {#if progress}
+            <div class="col" style="gap: 4px;">
+              <div class="progress-meta">
+                <span class="subtext">{progress.message}</span>
+                <span class="mono subtext">{progress.step_index}/{progress.total_steps}</span>
+              </div>
+              <div class="progress-track" style="height: 4px;">
+                <div class="progress-fill" style="width: {stepPct}%"></div>
+              </div>
+            </div>
+          {/if}
         </div>
       {/if}
 
@@ -271,8 +396,24 @@
         </div>
       {/if}
 
+      {#if visibleCandidates.length === 0}
+        <div class="card col" style="gap: 8px;">
+          <div class="row" style="gap: 8px;">
+            <Icon name="info" size={16} />
+            <strong>No repairable candidate for {focusCategory?.replace(/_/g, " ")}</strong>
+          </div>
+          <span class="subtext">
+            The scan found nothing this engine can safely change for that subsystem, even though other
+            subsystems have candidates. Nothing was skipped silently.
+          </span>
+          <div class="row">
+            <button class="btn btn-sm" onclick={() => (focusOverride = null)}>Show all candidates</button>
+          </div>
+        </div>
+      {/if}
+
       <div class="col" style="gap: 10px;">
-        {#each plan.candidates as candidate (candidate.id)}
+        {#each visibleCandidates as candidate (candidate.id)}
           <div class="card col" style="gap: 10px; border-left: 3px solid var(--border-strong);">
             <div class="row-between">
               <label class="row" style="gap: 10px; cursor: pointer;">

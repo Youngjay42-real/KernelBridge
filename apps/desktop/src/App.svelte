@@ -48,6 +48,7 @@
   let audioTab = $state<"tests" | "mixer">("tests");
   let audioCategory = $state<HardwareCategory | null>(null);
   let hardwareFocus = $state<HardwareCategory | null>(null);
+  let smartFocus = $state<HardwareCategory | null>(null);
   let systemFocus = $state<SystemFocus>(null);
   let appVersion = $state("");
   let collapsed = $state<Record<NavGroup, boolean>>({
@@ -112,15 +113,24 @@
       view = "assistant";
       return;
     }
+    if (target === "smart_repair") {
+      smartFocus = null;
+      view = "smart_repair";
+      return;
+    }
     if (
       target === "overview" ||
-      target === "smart_repair" ||
       target === "laboratory" ||
       target === "special_keys" ||
       target === "about"
     ) {
       view = target;
     }
+  }
+
+  function reviewRepair(category: HardwareCategory) {
+    smartFocus = category;
+    view = "smart_repair";
   }
 
   function openSystem(focus: SystemFocus) {
@@ -287,33 +297,53 @@
     </header>
 
     <main class="content-viewport">
-      {#if view === "overview"}
-        <Overview
-          {profile}
-          onNavigate={navigate}
-          onStartTroubleshooting={startTroubleshooting}
-        />
-      {:else if view === "smart_repair"}
-        <SmartRepair />
-      {:else if view === "laboratory"}
-        <HardwareLaboratory onNavigate={navigate} />
-      {:else if view === "assistant"}
-        <GuidedTroubleshooter
-          initialCategory={assistantCategory}
-          onNavigate={navigate}
-          onClose={() => navigate("overview")}
-        />
-      {:else if view === "special_keys"}
-        <SpecialKeysStudio />
-      {:else if view === "audio"}
-        <AudioWorkshop initialTab={audioTab} initialCategory={audioCategory} />
-      {:else if view === "hardware"}
-        <HardwareHub focus={hardwareFocus} />
-      {:else if view === "system"}
-        <SystemHub focus={systemFocus} />
-      {:else if view === "about"}
-        <About />
-      {/if}
+      <svelte:boundary>
+        {#if view === "overview"}
+          <Overview
+            {profile}
+            onNavigate={navigate}
+            onStartTroubleshooting={startTroubleshooting}
+          />
+        {:else if view === "smart_repair"}
+          <SmartRepair initialCategory={smartFocus} />
+        {:else if view === "laboratory"}
+          <HardwareLaboratory onNavigate={navigate} onReview={reviewRepair} />
+        {:else if view === "assistant"}
+          <GuidedTroubleshooter
+            initialCategory={assistantCategory}
+            onNavigate={navigate}
+            onClose={() => navigate("overview")}
+          />
+        {:else if view === "special_keys"}
+          <SpecialKeysStudio />
+        {:else if view === "audio"}
+          <AudioWorkshop initialTab={audioTab} initialCategory={audioCategory} />
+        {:else if view === "hardware"}
+          <HardwareHub focus={hardwareFocus} />
+        {:else if view === "system"}
+          <SystemHub focus={systemFocus} />
+        {:else if view === "about"}
+          <About />
+        {/if}
+        {#snippet failed(error, reset)}
+          <div class="card col" style="gap: 10px;">
+            <div class="row" style="gap: 8px;">
+              <Icon name="alert" size={16} />
+              <strong>This workspace failed to render</strong>
+            </div>
+            <span class="subtext">
+              {error instanceof Error ? error.message : String(error)}
+            </span>
+            <span class="subtext">
+              Nothing was repaired. Report this with the text above so it can be fixed.
+            </span>
+            <div class="row" style="gap: 8px;">
+              <button class="btn btn-sm" onclick={() => reset()}>Retry this view</button>
+              <button class="btn btn-sm" onclick={() => navigate("overview")}>Back to Overview</button>
+            </div>
+          </div>
+        {/snippet}
+      </svelte:boundary>
     </main>
 
     <footer class="status-bar" aria-label="Engine status">
