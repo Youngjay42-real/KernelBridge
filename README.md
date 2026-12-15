@@ -246,7 +246,7 @@ cd apps/desktop && npm run check
 
 ## Status and roadmap
 
-KernelBridge v0.2.0 ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection).
+The latest published release is **v0.2.0**, which ships the Phase 1 special-key engine, Phase 2 audio engine, and Phase 3–5 foundations (biometrics, privacy screen, extended hardware, signed registry, regression detection). `main` is now version **2.0.0** and is not published yet — install from the release assets above until the 2.0 packages are built and verified.
 
 The 2.0 "Hardware Intelligence" tranche is implemented in the repository: Smart Repair ranking and batch execution, subsystem locks, honest verification defaults, the graphite/orange desktop shell, the Smart Repair workspace and the Hardware Laboratory. Release packaging for 2.0 is cut only after the packages are rebuilt and verified against the current frontend hashes.
 

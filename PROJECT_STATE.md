@@ -16,6 +16,7 @@
 - **Multi-Distro Packaging (`scripts/build-packages.sh` & `tauri.conf.json`):** Configured and built Debian (`.deb`), Fedora (`.rpm`), and universal Linux (`.AppImage`) bundles with `kernelbridge-repaird` and Polkit policy included, plus `ID_LIKE` distro detection and `dnf5` support.
 
 ## Kernel Bridge 2.0 — The Hardware Intelligence Update (in progress, 2026-12-15)
+- **Version:** workspace, Tauri config, `package.json` and `package-lock.json` are now `2.0.0`. No 2.0.0 package has been built or published; the newest release remains v0.2.0.
 - **Smart Repair engine (`kb-core/smart_repair.rs`, `smart.rs`):** Ranks every actionable diagnosis from all 13 scanned categories into one plan ordered by risk, restart requirement, privilege need and connectivity risk. Each candidate carries problem, likely cause, evidence lines, rank basis, side effects and a verification note. No confidence percentages are produced or shown.
 - **Single execution path:** Smart Repair executes through the same `execute_repair_transaction` used by Guided Repair. Every item is backed up, applied, verified and rolled back independently; `verified` is only true when a real read-back or functional check passed.
 - **Subsystem locks (`kb-core/db.rs`):** `repair_locks` table keyed by subsystem, with stale-lock reclaim for dead PIDs, so two repairs cannot mutate the same subsystem at once. A locked candidate is reported as skipped, never partially applied.
